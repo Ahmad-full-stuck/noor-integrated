@@ -193,11 +193,12 @@
               (t.source === 'barrier' ? '<span class="chip chip-challenge">كسر حد</span>' : '') +
               (t.source === 'journal' ? '<span class="chip chip-auto">يوميات</span>' : '') +
               (t.source === 'study' ? '<span class="chip chip-proj">دراسة</span>' : '') +
+              (t.challenge ? '<span class="chip chip-challenge">تحدٍ: ' + esc(t.challenge.title) + '</span>' : '') +
               (t.subs_mode === 'sequence' && t.subs.length > 1 ? '<span class="chip">خطوات متسلسلة</span>' : '') +
               (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '') +
             '</div>' +
             (t.subs && t.subs.length ? '<div class="subtasks">' + t.subs.map(function (s) {
-              return '<div class="subtask-line ' + (s.done ? 'done' : '') + '">' +
+              return '<div class="subtask-line ' + (s.done ? 'done' : '') + (s.locked ? ' locked' : '') + '">' +
                 '<button onclick="event.stopPropagation(); NoorApp.toggleSubtask(\'' + esc(t.id) + '\',\'' + esc(s.id) + '\',' + (!s.done) + ')" title="تبديل"></button>' +
                 '<span>' + esc(s.title) + '</span>' +
                 (s.optional ? '<span class="chip">اختياري</span>' : '') +

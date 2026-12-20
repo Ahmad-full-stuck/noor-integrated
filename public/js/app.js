@@ -596,11 +596,6 @@
   }
   /* المشاريع تبقى في قسم المشاريع؛ المكتبة تحفظ مصادر مستقلة مرتبطة بها عند الحاجة. */
   var LIBRARY_TYPES = [];
-  function todayWeekNo() {
-    /* رقم الأسبوع في السنة (1..52) — لمقارنة نافذة الهدف الأسبوعية */
-    var d = new Date(), start = new Date(d.getFullYear(), 0, 1);
-    return Math.min(52, Math.max(1, Math.ceil((((d - start) / 86400000) + start.getDay() + 1) / 7)));
-  }
   function projectFocusMinutes(pid) {
     var since = S.weekStart(S.todayStr());
     return S.getSessions(500).reduce(function (sum, s) {
@@ -611,7 +606,7 @@
   function renderProjects() {
     var all = S.getProjects();
     var goals = S.getGoals();
-    var nowWeek = todayWeekNo();
+    var today = S.todayStr();
     var activeAll = all.filter(function (p) { return !p.completed_at; });
     /* قاعدة التركيز: مشروع واحد فقط يظهر لكل هدف (الأول في الترتيب)، والبقية في طابور الانتظار
        وتظهر تلقائيًا عند إنجاز ما قبلها. المشاريع المستقلة بلا هدف تظهر كلها. */
@@ -625,7 +620,12 @@
     var pcard = function (p) {
       var pt = projectTypeInfo(p.type);
       var g = goals.find(function (x) { return String(x.id) === String(p.goal_id); });
-      var inWindow = g ? (nowWeek >= Number(g.week || 1) && nowWeek < Number(g.week || 1) + Math.max(1, Number(g.weeks || 1))) : true;
+      var goalStart = g && g.start_date ? g.start_date : '';
+      var goalEnd = g && g.end_date ? g.end_date : '';
+      var inWindow = !g || ((!goalStart || today >= goalStart) && (!goalEnd || today <= goalEnd));
+      var projectStart = p.start_date || '';
+      var projectEnd = p.duration > 0 && projectStart ? S.addDays(projectStart, p.duration - 1) : '';
+      var projectInWindow = (!projectStart || today >= projectStart) && (!projectEnd || today <= projectEnd);
       var remaining = (p.tasks || []).filter(function (t) { return !t.completed_at; }).length;
       var focus = projectFocusMinutes(p.id);
       var subText = p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز';
@@ -633,7 +633,8 @@
       var cover = isMedia && p.cover ? `<div class="pcard-cover"><img src="${esc(p.cover)}" alt="" loading="lazy" onerror="this.closest('.pcard-cover').style.display='none'"></div>` : '';
       var rating = p.rating > 0 ? `<span class="stars" title="${p.rating} من 5">${libStarsHTML(p.rating)}</span>` : '';
       var mediaMeta = (isMedia && (p.author || p.rating > 0)) ? `<div class="pcard-meta">${p.author ? `<span class="pcard-author">${pt.icon} ${esc(p.author)}</span>` : ''}${rating}</div>` : '';
-      var weekTag = g ? `أسبوع ${g.week}${Number(g.weeks) > 1 ? '-' + (Number(g.week) + Number(g.weeks) - 1) : ''}` : (p.duration ? `⏱ ${p.duration} يوم` : '');
+      var weekTag = g ? (goalStart + (goalEnd ? ' — ' + goalEnd : '')) :
+        (projectStart ? (projectStart + (projectEnd ? ' — ' + projectEnd : ' — مفتوح')) : (p.duration ? '⏱ ' + p.duration + ' يوم' : ''));
       return `
       <div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${esc(p.color) || '#B85C38'}" onclick="NoorApp.openProjectTasks('${p.id}')" title="اضغط للدخول إلى المشروع وتعديل مهامه">
         ${cover}
@@ -648,7 +649,7 @@
         <div class="pcard-tags">
           <span>
             <span class="chip ${p.type === 'كتاب' ? 'chip-blue' : (p.type === 'فيديو' ? 'chip-warn' : 'chip-gray')}">${pt.icon} ${esc(pt.title)}</span>
-            <span class="tag ${inWindow ? 'gold' : 'blue'}">${inWindow ? '🎯 تركيز هذا الأسبوع' : 'متابعة'}</span>
+            <span class="tag ${inWindow ? 'gold' : 'blue'}">${inWindow && projectInWindow ? 'ضمن المدة الزمنية' : (today < (projectStart || goalStart || today) ? 'لم يبدأ بعد' : 'خارج المدة')}</span>
             ${weekTag ? `<span class="tag gray">${weekTag}</span>` : ''}
             <span class="tag gray">${remaining} مهمة</span>
             ${(p.library && p.library.length) ? `<span class="tag blue">📎 ${p.library.length} مصدر</span>` : ''}
@@ -669,7 +670,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">المشاريع</h2>
-        <p class="page-sub">مشروع واحد فقط لكل هدف يظهر هنا — أنجز الحالي ليرتفع التالي تلقائيًا</p>
+        <p class="page-sub">تظهر أنواع المشاريع كلها هنا، ويُطبق تسلسل المشروع الواحد لكل هدف مع استثناءات التزامن المحددة.</p>
       </div>
       <button class="btn btn-lg" onclick="NoorApp.openProject()">+ مشروع جديد</button>
     </div>

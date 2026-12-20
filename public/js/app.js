@@ -379,38 +379,29 @@
     bindGoalDnD();
   }
   function goalTimeline(goals) {
-    var total = 12;
-    var cells = '';
-    for (var w = 1; w <= total; w++) cells += '<div class="tl-cell" data-week="' + w + '"><span>' + w + '</span></div>';
-    var blocks = goals.map(function (g) {
-      var start = Math.max(1, Math.min(total, Number(g.week) || 1));
-      var span = Math.max(1, Math.min(total - start + 1, Number(g.weeks) || 1));
-      return '<div class="tl-block" draggable="true" data-id="' + g.id + '" data-start="' + start + '" style="grid-column:' + start + ' / span ' + span + '">' +
-        esc(g.title) + '<span class="mini-note">' + span + ' أسبوع</span></div>';
+    if (!goals.length) {
+      return '<div class="card"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><p class="muted">أضف هدفاً وحدد تاريخ بدايته ونهايته ليظهر هنا.</p></div></div>';
+    }
+    var starts = goals.map(function (g) { return g.start_date || S.todayStr(); }).sort();
+    var ends = goals.map(function (g) { return g.end_date || S.addDays(g.start_date || S.todayStr(), 6); }).sort();
+    var minDate = starts[0], maxDate = ends[ends.length - 1];
+    var startMs = new Date(minDate + 'T00:00:00Z').getTime();
+    var totalDays = Math.max(1, Math.round((new Date(maxDate + 'T00:00:00Z').getTime() - startMs) / 86400000) + 1);
+    var lanes = goals.map(function (g) {
+      var from = g.start_date || S.todayStr();
+      var to = g.end_date || S.addDays(from, 6);
+      var offset = Math.max(0, Math.round((new Date(from + 'T00:00:00Z').getTime() - startMs) / 86400000));
+      var length = Math.max(1, Math.round((new Date(to + 'T00:00:00Z').getTime() - new Date(from + 'T00:00:00Z').getTime()) / 86400000) + 1);
+      var left = Math.min(99, offset / totalDays * 100);
+      var width = Math.max(1, Math.min(100 - left, length / totalDays * 100));
+      return '<div class="goal-time-row"><div class="goal-time-label"><strong>' + esc(g.title) + '</strong><span>' + esc(from) + ' — ' + esc(to) + '</span></div>' +
+        '<div class="goal-time-track" dir="ltr"><span title="' + esc(from + ' — ' + to) + '" style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%"></span></div></div>';
     }).join('');
-    return '<div class="card"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span>' +
-      '<span class="count">اسحب الهدف إلى الأسبوع المناسب</span></div><div class="card-body">' +
-      '<div class="tl-grid">' + cells + blocks + '</div></div></div>';
+    return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span><span class="count">مدد فعلية بالتواريخ — يشمل السنوات المختلفة</span></div>' +
+      '<div class="card-body"><div class="goal-time-axis"><span>' + esc(minDate) + '</span><span>' + esc(maxDate) + '</span></div>' + lanes + '</div></div>';
   }
-  function bindGoalDnD() {
-    var grid = $('.tl-grid');
-    if (!grid) return;
-    var id = null;
-    $$('.tl-block').forEach(function (b) {
-      b.addEventListener('dragstart', function (e) { id = b.dataset.id; e.dataTransfer.setData('text/plain', id); });
-    });
-    $$('.tl-cell').forEach(function (c) {
-      c.addEventListener('dragover', function (e) { e.preventDefault(); c.classList.add('drop'); });
-      c.addEventListener('dragleave', function () { c.classList.remove('drop'); });
-      c.addEventListener('drop', function (e) {
-        e.preventDefault(); c.classList.remove('drop');
-        if (!id) return;
-        tryFn(function () { S.updateGoal(id, { week: Number(c.dataset.week) }); renderVision(); toast('تم تغيير موعد الهدف'); });
-        id = null;
-      });
-    });
-  }
-  function daysLabel(days) {
+  function bindGoalDnD() { /* أصبح التوزيع بتحرير نطاق التاريخ، لا بشبكة 12 أسبوعاً ثابتة. */ }
+    function daysLabel(days) {
     var arr = String(days || '').split(',').map(Number).filter(function (x) { return x >= 0 && x <= 6; });
     return arr.length ? arr.map(function (x) { return S.WEEKDAYS[x]; }).join('، ') : 'كل يوم';
   }
@@ -592,7 +583,8 @@
     };
     return map[k] || map['عام'];
   }
-  var LIBRARY_TYPES = ['كتاب', 'فيديو', 'كورس'];
+  /* المشاريع تبقى في قسم المشاريع؛ المكتبة تحفظ مصادر مستقلة مرتبطة بها عند الحاجة. */
+  var LIBRARY_TYPES = [];
   function todayWeekNo() {
     /* رقم الأسبوع في السنة (1..52) — لمقارنة نافذة الهدف الأسبوعية */
     var d = new Date(), start = new Date(d.getFullYear(), 0, 1);
@@ -606,7 +598,7 @@
   }
   /* نسخة منقولة من الأصل: بطاقات المشاريع مع تركيز الأسبوع والطابور والتركيز والتركيز الدقيق */
   function renderProjects() {
-    var all = S.getProjects().filter(function (p) { return LIBRARY_TYPES.indexOf(p.type) < 0; });
+    var all = S.getProjects();
     var goals = S.getGoals();
     var nowWeek = todayWeekNo();
     var activeAll = all.filter(function (p) { return !p.completed_at; });
@@ -1586,15 +1578,9 @@
       project_ids: [], completed_at: p.completed_at || null, _project: true
     };
   }
-  function libItemsAll() {
-    var projItems = S.getProjects().filter(function (p) { return LIBRARY_TYPES.indexOf(p.type) >= 0; }).map(projectAsLibItem);
-    return S.getLibrary().concat(projItems);
-  }
+  function libItemsAll() { return S.getLibrary(); }
   function libFindAny(id) {
-    var l = S.getLibrary().find(function (x) { return String(x.id) === String(id); });
-    if (l) return l;
-    var p = S.getProjects().find(function (x) { return String(x.id) === String(id) && LIBRARY_TYPES.indexOf(x.type) >= 0; });
-    return p ? projectAsLibItem(p) : null;
+    return S.getLibrary().find(function (x) { return String(x.id) === String(id); }) || null;
   }
   function libSectionOf(kind) {
     return kind === 'مرجع' ? 'مقال' : (LIB_SECTIONS.some(function (s) { return s.key === kind; }) ? kind : 'مقال');

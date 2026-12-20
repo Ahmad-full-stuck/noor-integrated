@@ -3456,3 +3456,12 @@ body[data-page="stats"] .card-head { flex-wrap: wrap; }
 @media (max-width: 600px) {
   .custom-compare-grid { grid-template-columns: 1fr; }
 }
+
+
+.project-day-picker { display:flex; flex-wrap:wrap; gap:8px; }
+.project-day-picker label {
+  display:inline-flex; align-items:center; gap:6px; min-height:34px;
+  padding:5px 9px; border:1px solid var(--border-light); background:var(--surface-2);
+  font-size:var(--fs-sm); cursor:pointer;
+}
+.project-day-picker input { accent-color:var(--accent); }

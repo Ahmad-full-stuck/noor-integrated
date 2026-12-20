@@ -78,7 +78,7 @@ test('required subtasks must be completed in sequence before the parent task', a
   assert.equal(current.done, true);
 });
 
-test('repeat-task progress counts executions rather than completed daily rows', async () => {
+test('repeat-task progress accumulates one eligible-day execution across multiple days', async () => {
   const store = await freshStore();
   const project = store.addProject({ name: 'مشروع اختبار' });
   store.addProjectTask(project.id, {
@@ -86,15 +86,17 @@ test('repeat-task progress counts executions rather than completed daily rows', 
     days: '0,1,2,3,4,5,6',
     times: 3
   });
-  const task = store.daily().tasks.find(item => item.source === 'project' && item.project_id === project.id);
-  assert.ok(task);
-  assert.throws(() => store.toggleTask(task.id, true), /عدد مرات التنفيذ المطلوب/);
-  store.repeatTask(task.id);
-  store.repeatTask(task.id);
-  assert.equal(store.daily().tasks.find(item => item.id === task.id).done_count, 2);
-  store.repeatTask(task.id);
+  const today = store.todayStr();
+  for (let occurrence = 0; occurrence < 3; occurrence++) {
+    const task = store.daily().tasks.find(item => item.source === 'project' && item.project_id === project.id);
+    assert.ok(task);
+    assert.equal(task.need, 1);
+    store.toggleTask(task.id, true);
+    if (occurrence < 2) store.updateTask(task.id, { date: store.addDays(today, -(occurrence + 1)) });
+  }
   const stats = store.stats().byProject.find(item => item.id === project.id);
   assert.equal(stats.done, 1);
+  assert.equal(store.getProjects().find(item => item.id === project.id).tasks[0].done_count, 3);
 });
 
 test('challenge badge is attached to the stable task identifier', async () => {

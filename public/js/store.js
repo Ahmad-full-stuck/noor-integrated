@@ -425,7 +425,7 @@
           db.tasks.push({
             id: uid(), date: today, title: pt.title, desc: pt.desc || '',
             project_id: p.id, source: 'project', src_id: pt.id,
-            need: Math.max(1, num(pt.times, 1)), done_count: 0,
+            need: 1, done_count: 0,
             done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
           });
           generated++;
@@ -600,7 +600,7 @@
     t.done = done ? 1 : 0;
     if (t.source === 'project' && t.src_id) {
       var parentTask = find(db.project_tasks, t.src_id);
-      if (parentTask) parentTask.completed_at = done ? (parentTask.completed_at || now()) : null;
+      if (parentTask) parentTask.completed_at = projectTaskCompleted(parentTask) ? (parentTask.completed_at || now()) : null;
     }
     if (t.source === 'barrier') setBarrierProgress(id, done);
     save(); return clone(t);
@@ -613,7 +613,7 @@
     t.done = t.done_count >= need ? 1 : 0;
     if (t.source === 'project' && t.src_id) {
       var parentTask = find(db.project_tasks, t.src_id);
-      if (parentTask) parentTask.completed_at = t.done ? (parentTask.completed_at || now()) : null;
+      if (parentTask) parentTask.completed_at = projectTaskCompleted(parentTask) ? (parentTask.completed_at || now()) : null;
     }
     save(); return clone(t);
   }
@@ -676,8 +676,8 @@
           .map(function (t) {
             return {
               id: t.id, title: t.title, desc: t.desc || '', days: t.days || '', days_arr: daysIn(t.days),
-              times: num(t.times, 1), done_count: num(t.done_count, 0), mode: t.mode || 'sequence',
-              completed_at: t.completed_at || null, hours: num(t.hours, 0)
+              times: num(t.times, 1), done_count: projectTaskDone(t.id), mode: t.mode || 'sequence',
+              completed_at: t.completed_at || (projectTaskCompleted(t) ? 'completed' : null), hours: num(t.hours, 0)
             };
           })
       };

@@ -1,0 +1,170 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const storeSource = fs.readFileSync(
+  path.join(__dirname, '..', 'public', 'js', 'store.js'),
+  'utf8'
+);
+
+function createStore() {
+  const values = new Map();
+  const fakeWindow = {
+    localStorage: {
+      getItem(key) { return values.has(key) ? values.get(key) : null; },
+      setItem(key, value) { values.set(key, String(value)); }
+    },
+    location: { protocol: 'file:' },
+    addEventListener() {}
+  };
+  const context = vm.createContext({
+    window: fakeWindow,
+    console,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Map,
+    setTimeout,
+    clearTimeout
+  });
+  vm.runInContext(storeSource, context, { filename: 'public/js/store.js' });
+  return fakeWindow.NoorStore;
+}
+
+async function freshStore() {
+  const store = createStore();
+  await store.ready;
+  return store;
+}
+
+test('plan day uses a stable start date, not the earliest later entry', async () => {
+  const store = await freshStore();
+  const originalDay = store.planDay();
+  const past = store.addDays(store.todayStr(), -20);
+  store.addJournal({ date: past, type: 'فكرة', body: 'معلومة قديمة' });
+  store.addCapture('التقاط أقدم');
+  assert.equal(store.planDay(), originalDay);
+});
+
+test('converting quick capture moves it to one canonical record', async () => {
+  const store = await freshStore();
+  const capture = store.addCapture('فكرة أصلية\nتفصيل إضافي');
+  store.convertCapture(capture.id, 'فكرة');
+  const data = JSON.parse(store.exportData());
+  assert.equal(data.captures.some(item => item.id === capture.id), false);
+  assert.equal(data.journal.filter(item => item.body === 'فكرة أصلية\nتفصيل إضافي').length, 1);
+  assert.equal(store.getJournal('فكرة', 'وعي ذاتي').length, 1);
+});
+
+test('required subtasks must be completed in sequence before the parent task', async () => {
+  const store = await freshStore();
+  const parent = store.addTask({
+    title: 'المهمة الرئيسية',
+    subs: 'الخطوة الأولى\nالخطوة الثانية',
+    subs_mode: 'sequence'
+  });
+  const [first, second] = parent.subs;
+  assert.throws(() => store.toggleTask(parent.id, true), /الخطوات الفرعية المطلوبة/);
+  assert.throws(() => store.toggleSubtask(parent.id, second.id, true), /الخطوة السابقة/);
+  store.toggleSubtask(parent.id, first.id, true);
+  store.toggleSubtask(parent.id, second.id, true);
+  store.toggleTask(parent.id, true);
+  const current = store.daily().tasks.find(item => item.id === parent.id);
+  assert.equal(current.done, true);
+});
+
+test('repeat-task progress counts executions rather than completed daily rows', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع اختبار' });
+  store.addProjectTask(project.id, {
+    title: 'قراءة خمس صفحات',
+    days: '0,1,2,3,4,5,6',
+    times: 3
+  });
+  const task = store.daily().tasks.find(item => item.source === 'project' && item.project_id === project.id);
+  assert.ok(task);
+  assert.throws(() => store.toggleTask(task.id, true), /عدد مرات التنفيذ المطلوب/);
+  store.repeatTask(task.id);
+  store.repeatTask(task.id);
+  assert.equal(store.daily().tasks.find(item => item.id === task.id).done_count, 2);
+  store.repeatTask(task.id);
+  const stats = store.stats().byProject.find(item => item.id === project.id);
+  assert.equal(stats.done, 1);
+});
+
+test('challenge badge is attached to the stable task identifier', async () => {
+  const store = await freshStore();
+  const task = store.addTask({ title: 'مهمة مرتبطة بتحدٍ' });
+  const challenge = store.addChallenge({ title: 'تحدي الإنجاز', task_id: task.id, days: 5 });
+  const current = store.daily().tasks.find(item => item.id === task.id);
+  assert.equal(current.challenge.id, challenge.id);
+});
+
+test('archived library records disappear from the active library and can be restored', async () => {
+  const store = await freshStore();
+  const source = store.addLibrary({ title: 'مصدر اختبار', kind: 'كتاب' });
+  store.archiveLibrary(source.id);
+  assert.equal(store.getLibrary().some(item => item.id === source.id), false);
+  assert.equal(store.getArchive().some(item => item.id === source.id && item.type === 'مصدر'), true);
+  store.restoreArchived('مصدر', source.id);
+  assert.equal(store.getLibrary().some(item => item.id === source.id), true);
+});
+
+test('archiving a project also stops its generated tasks; restoring it restores its task definitions', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع مؤرشف' });
+  const definition = store.addProjectTask(project.id, { title: 'مهمة مشروع', days: '0,1,2,3,4,5,6' });
+  const task = store.daily().tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  assert.ok(task);
+  store.archiveProject(project.id);
+  assert.equal(store.daily().tasks.some(item => item.id === task.id), false);
+  store.restoreArchived('مشروع', project.id);
+  assert.equal(store.getProjects().some(item => item.id === project.id), true);
+  assert.equal(store.getProjects().find(item => item.id === project.id).tasks.some(item => item.id === definition.id), true);
+});
+
+test('barrier task belongs to the selected barrier host', async () => {
+  const store = await freshStore();
+  const today = store.todayStr();
+  store.setSettings({
+    rest_day: 99,
+    barrier_cycle: 3,
+    cycle_start: store.addDays(today, -2),
+    barrier_limit: 5
+  });
+  const firstHost = store.addBarrierHost({ title: 'الحاجز الأول' });
+  const secondHost = store.addBarrierHost({ title: 'الحاجز الثاني' });
+  store.addBarrierTask(firstHost.id, { title: 'مهمة الحاجز الأول' });
+  store.addBarrierTask(secondHost.id, { title: 'مهمة الحاجز الثاني' });
+  const barrier = store.daily().tasks.find(item => item.source === 'barrier');
+  assert.ok(barrier);
+  assert.match(barrier.title, /الحاجز الأول/);
+  assert.match(barrier.title, /مهمة الحاجز الأول/);
+  assert.doesNotMatch(barrier.title, /مهمة الحاجز الثاني/);
+});
+
+test('custom date comparison validates ranges and returns both period records', async () => {
+  const store = await freshStore();
+  const today = store.todayStr();
+  const currentFrom = store.addDays(today, -6);
+  const previousFrom = store.addDays(currentFrom, -7);
+  const result = store.compareRanges(currentFrom, today, previousFrom, store.addDays(today, -7));
+  assert.equal(result.a.from, currentFrom);
+  assert.equal(result.b.to, store.addDays(today, -7));
+  assert.throws(() => store.compareRanges(today, currentFrom, previousFrom, today), /البداية يجب ألا يتجاوز/);
+});
+
+test('the current-day historical snapshot refreshes after new work', async () => {
+  const store = await freshStore();
+  store.stats();
+  const before = store.getSnapshots().find(item => item.date === store.todayStr()).stats.total;
+  store.addTask({ title: 'مهمة جديدة بعد اللقطة' });
+  store.stats();
+  const after = store.getSnapshots().find(item => item.date === store.todayStr()).stats.total;
+  assert.equal(after, before + 1);
+});

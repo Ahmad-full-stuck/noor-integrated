@@ -374,7 +374,7 @@
         if (p.type === 'دراسة' && study.length) {
           /* مهمة اليوم الدراسية تُولَّد مرة واحدة يومياً؛ المؤرشفة لا تعود */
           var existsStudy = db.tasks.some(function (t) {
-            return t.date === today && t.source === 'study' && String(t.src_id) === String(p.id);
+            return t.date === today && !t.archived_at && t.source === 'study' && String(t.src_id) === String(p.id);
           });
           if (!existsStudy) {
             db.tasks.push({
@@ -400,7 +400,7 @@
             }
           }
           var exists = db.tasks.some(function (t) {
-            return t.date === today && t.source === 'project' && String(t.src_id) === String(pt.id);
+            return t.date === today && !t.archived_at && t.source === 'project' && String(t.src_id) === String(pt.id);
           });
           if (exists) return;
           db.tasks.push({
@@ -592,6 +592,10 @@
     var need = Math.max(1, num(t.need, 1));
     t.done_count = Math.min(need, num(t.done_count, 0) + 1);
     t.done = t.done_count >= need ? 1 : 0;
+    if (t.source === 'project' && t.src_id) {
+      var parentTask = find(db.project_tasks, t.src_id);
+      if (parentTask) parentTask.completed_at = t.done ? (parentTask.completed_at || now()) : null;
+    }
     save(); return clone(t);
   }
   function toggleSubtask(taskId, subId, done) {

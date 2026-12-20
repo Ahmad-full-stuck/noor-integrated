@@ -3439,3 +3439,20 @@ body[data-page="stats"] .card-head { flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* مقارنة فترتين — نتائج متوازنة وواضحة على كل عرض */
+.custom-compare-fields { margin-bottom: 12px; }
+.custom-compare-result { border-top: 1px solid var(--border-light); padding-top: 14px; }
+.custom-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.custom-compare-grid > div {
+  min-width: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 14px; border: 1px solid var(--border-light); background: var(--surface-2);
+}
+.custom-compare-grid strong { font-size: var(--fs-sm); direction: ltr; text-align: right; overflow-wrap: anywhere; }
+.custom-compare-grid b { font-size: var(--fs-2xl); font-family: var(--font-title); font-variant-numeric: tabular-nums; }
+.custom-compare-grid span:last-child { color: var(--ink-3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.custom-compare-delta { margin-top: 12px; padding: 10px 12px; border-inline-start: 3px solid var(--accent); background: var(--accent-a08); font-weight: 700; font-size: var(--fs-sm); }
+@media (max-width: 600px) {
+  .custom-compare-grid { grid-template-columns: 1fr; }
+}

@@ -917,7 +917,7 @@
       '<div class="field"><label>ملاحظات المشروع نفسه</label><textarea class="input" id="p-notes" rows="3">' + esc(p ? p.notes : '') + '</textarea></div>' +
       '<div class="grid grid-2"><div class="field"><label>تاريخ بداية المشروع</label><input class="input" type="date" id="p-start" value="' + esc(p ? (p.start_date || S.todayStr()) : S.todayStr()) + '"></div><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div></div>' +
       '<div class="field"><label>طريقة ظهور مشاريع الهدف</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div>' +
-      '<div class="field"><label>طريقة الظهور</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div></div>' +
+
       '<div class="field"><label>رابط المشروع (فيديو/كورس/مصدر)</label><input class="input" id="p-link" value="' + esc(p ? p.link : '') + '" placeholder="https://..."></div>' +
       '<div class="field"><label>المواد الدراسية (إن كان مشروع دراسة)</label><input class="input" id="p-subjects" value="' + esc(p ? p.subjects : '') + '" placeholder="الرياضيات، الفيزياء"></div>' +
       '<div class="grid grid-2"><div class="field"><label>المؤلف / المتحدث</label><input class="input" id="p-author" value="' + esc(p ? (p.author || '') : '') + '"></div>' +
@@ -1513,7 +1513,7 @@
           return '<span class="chip chip-auto">' + esc(x.trim()) + '</span>';
         }).join('') + '</div>' : '') +
         '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' +
-        '<div style="margin-top:12px"><button class="btn btn-sm btn-danger" onclick="NoorApp.deleteJournal(\'' + j.id + '\')">حذف</button></div>' +
+        '<div style="margin-top:12px"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
         '</div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد تدوينات</strong><p>سجل يومك، مشاعرك، قراراتك، وأفكارك.</p></div>';
     $('#content').innerHTML = html;
@@ -1549,6 +1549,7 @@
   function filterJournal(type) { state.journalFilter = type; renderJournal(); }
   function filterJournalSpace(space) { state.journalSpace = space; renderJournal(); }
   function deleteJournal(id) { confirmBox('حذف التدوينة', 'سيُحذف السجل نهائيًا.', function () { tryFn(function () { S.deleteJournal(id); renderJournal(); }); }); }
+  function archiveJournal(id) { confirmBox('أرشفة التدوينة', 'ستبقى محفوظة ويمكن استعادتها من الأرشيف.', function () { tryFn(function () { S.archiveJournal(id); renderJournal(); renderArchive(); }); }); }
   function openCaptureList() {
     var caps = S.getCaptures();
     var dests = ['فكرة','مهمة','تجربة','مشروع','معلومة','مشاعر'];
@@ -1756,7 +1757,7 @@
       closeModal(); renderLibrary(); toast(id ? 'تم حفظ التعديلات' : 'أُضيف إلى المكتبة');
     });
   }
-  function deleteLibrary(id) { confirmBox('حذف المصدر', 'سيُحذف من المكتبة.', function () { tryFn(function () { S.deleteLibrary(id); renderLibrary(); }); }); }
+  function deleteLibrary(id) { confirmBox('أرشفة المصدر', 'سيُنقل المصدر إلى الأرشيف ويمكن استعادته لاحقاً.', function () { tryFn(function () { S.archiveLibrary(id); renderLibrary(); renderArchive(); }); }); }
 
   /* نافذة القراءة/المشاهدة المعزولة: غلاف + تفاصيل + مشغل PDF/يوتيوب + زر الإنجاز */
   function openLibReader(id) {
@@ -1787,7 +1788,8 @@
             ${l.link ? `<a class="btn btn-xs btn-ghost" href="${esc(l.link)}" target="_blank" rel="noopener">🔗 فتح الرابط الأصلي</a>` : ''}
             ${l._project ? `<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProjectTasks('${l.id}')">📋 مهام المشروع</button>` : ''}
             <button class="btn btn-xs ${l.completed_at ? '' : 'btn-success'}" onclick="NoorApp.toggleLibraryComplete('${l.id}')">${l.completed_at ? '↺ إلغاء الإنجاز' : '✓ إنجاز'}</button>
-            <button class="btn btn-xs" onclick="${l._project ? `NoorApp.openProject('${l.id}')` : `NoorApp.openLibrary('${l.id}')`}">✎ تعديل</button>
+            <button class="btn btn-xs" onclick="NoorApp.openLibrary('${l.id}')">✎ تعديل</button>
+            <button class="btn btn-xs btn-ghost" onclick="NoorApp.deleteLibrary('${l.id}')">أرشفة</button>
           </div>
         </div>
       </div>
@@ -1871,10 +1873,17 @@
 
   /* ================= الأرشيف ================= */
   /* ================= الأرشيف — صفوف بطاقة الفهرس ================= */
+  function restoreArchived(type, id) {
+    tryFn(function () {
+      S.restoreArchived(type, id);
+      renderArchive();
+      toast('تمت استعادة العنصر');
+    });
+  }
   function renderArchive() {
     var items = S.getArchive();
     var iconOf = function (t) {
-      return t === 'مشروع' ? '📁' : (t === 'عادة' ? '🔁' : (t === 'تدوينة' ? '📓' : (t === 'تجربة' ? '🧪' : ((t === 'مصدر' || t === 'مكتبة') ? '📚' : '✓'))));
+      return t === 'مشروع' ? '📁' : (t === 'عادة' ? '🔁' : (t === 'تدوينة' ? '📓' : (t === 'تجربة' ? '🧪' : (t === 'مصدر' ? '📚' : (t === 'مهمة مشروع' ? '✓' : '□')))));
     };
     var rows = items.map(function (x) {
       return '<div class="card archive-row">' +
@@ -1883,20 +1892,22 @@
           '<div class="item-body"><h4 class="item-title">' + esc(x.title) + '</h4>' +
           '<span class="item-sub">' + esc(S.fmtDateAr(String(x.date).slice(0, 10))) + '</span></div>' +
           '<span class="chip chip-gray">' + esc(x.type) + '</span>' +
+          '<button class="btn btn-sm btn-ghost" onclick="NoorApp.restoreArchived(\'' + esc(x.type) + '\',\'' + esc(x.id) + '\')">استعادة</button>' +
         '</div>' +
       '</div>';
     }).join('');
     $('#content').innerHTML = '<div class="page-head"><div><h2 class="page-title">الأرشيف</h2>' +
-      '<p class="page-sub">سجل كل ما أنجزته أو أرشفته — لا شيء يضيع.</p></div>' +
+      '<p class="page-sub">العناصر المؤرشفة من النظام — يمكنك استعادتها دون إعادة إدخالها.</p></div>' +
       '<button class="btn btn-ghost" onclick="NoorApp.exportData()">تصدير البيانات</button></div>' +
-      (items.length ? '<div class="archive-list">' + rows + '</div>'
-        : '<div class="card"><div class="empty"><div class="e-ic">🗄</div><p>الأرشيف فارغ — ستظهر هنا العناصر المؤرشفة.</p></div></div>');
+      (items.length ? '<div class="archive-list">' + rows + '</div>' :
+        '<div class="card"><div class="empty"><div class="e-ic">🗄</div><p>الأرشيف فارغ — ستظهر هنا العناصر التي تؤرشفها.</p></div></div>');
   }
-  /* ================= الإعدادات ================= */
+    /* ================= الإعدادات ================= */
   function openSettings() {
     var s = S.getSettings();
     openModal('الإعدادات',
       '<div class="grid grid-2">' +
+        '<div class="field"><label>بداية خطة نور</label><input class="input" type="date" id="s-plan-start" value="' + (s.plan_start || S.todayStr()) + '"></div>' +
         '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + s.daily_threshold + '"></div>' +
         '<div class="field"><label>هدف المكافأة (%)</label><input class="input" type="number" id="s-reward" value="' + s.reward_threshold + '"></div>' +
         '<div class="field"><label>هدف الوقت يوميًا (د)</label><input class="input" type="number" id="s-dmin" value="' + s.daily_target_min + '"></div>' +
@@ -1930,7 +1941,7 @@
         daily_target_min: $('#s-dmin').value, weekly_target_min: $('#s-wmin').value,
         focus_min: $('#s-focus').value, session_90_min: $('#s-90').value,
         alarm_min: $('#s-alarm').value, parallel_projects: $('#s-parallel').value,
-        rest_day: $('#s-rest').value, cycle_start: $('#s-cycle').value, barrier_cycle: $('#s-bcycle').value,
+        rest_day: $('#s-rest').value, cycle_start: $('#s-cycle').value, plan_start: $('#s-plan-start').value, barrier_cycle: $('#s-bcycle').value,
         short_break_min: $('#s-short').value,
         long_break_min: $('#s-long').value, cycles_per_long: $('#s-cycles').value,
         barrier_limit: $('#s-barrier').value
@@ -2088,7 +2099,7 @@
     timerSubjectChanged: timerSubjectChanged,
     openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire,
     openJournal: openJournal, saveJournal: saveJournal, filterJournal: filterJournal,
-    deleteJournal: deleteJournal, openCaptureList: openCaptureList, convertCapture: convertCapture,
+    deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, convertCapture: convertCapture,
     filterJournalSpace: filterJournalSpace,
     openLibrary: openLibrary, saveLibrary: saveLibrary, deleteLibrary: deleteLibrary,
     openLibReader: openLibReader, toggleLibraryComplete: toggleLibraryComplete, libFilter: libFilter,

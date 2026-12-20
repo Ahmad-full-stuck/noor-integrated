@@ -1149,17 +1149,51 @@
     var c = find(db.captures, id);
     if (!c) throw new Error('الالتقاط غير موجود');
     var first = String(c.text).split('\n')[0].trim().slice(0, 120) || 'ملاحظة سريعة';
-    if (destination === 'مهمة') addTask({ title: first, desc: c.text });
-    else if (destination === 'فكرة') addJournal({ type: 'فكرة', space: 'وعي ذاتي', title: first, body: c.text });
-    else if (destination === 'مشاعر') addJournal({ type: 'مشاعر', space: 'وعي ذاتي', title: first, body: c.text });
-    else if (destination === 'تجربة') addExperience({ title: first, body: c.text, category: 'تجربة' });
-    else if (destination === 'مشروع') addProject({ name: first, type: 'عام', notes: c.text });
-    else if (destination === 'معلومة') addLibrary({ title: first, kind: 'مرجع', notes: c.text });
-    else throw new Error('جهة التحويل غير معروفة');
-    /* التحويل نقل للسجل إلى نوعه النهائي؛ لا نترك نسخة ثانية داخل صندوق الالتقاط. */
+    var entryId = uid(), createdAt = now(), today = todayStr(), record;
+    if (destination === 'مهمة') {
+      record = {
+        id: entryId, date: today, title: first, desc: c.text, project_id: null,
+        source: 'manual', done: 0, carried: 0, subs: [], subs_mode: 'sequence', subs_source: '',
+        sort: nextSort(db.tasks.filter(function (t) { return t.date === today; })),
+        created_at: createdAt, archived_at: null
+      };
+      db.tasks.push(record);
+    } else if (destination === 'فكرة' || destination === 'مشاعر') {
+      record = {
+        id: entryId, date: today, type: destination, title: first, body: c.text,
+        mood: '', space: 'وعي ذاتي', tags: '', created_at: createdAt, archived_at: null
+      };
+      db.journal.push(record);
+    } else if (destination === 'تجربة') {
+      record = {
+        id: entryId, title: first, body: c.text, category: 'تجربة',
+        goal_id: null, tags: '', created_at: createdAt, archived_at: null
+      };
+      db.experiences.push(record);
+    } else if (destination === 'مشروع') {
+      record = {
+        id: entryId, name: first, type: 'عام', goal_id: null, notes: c.text,
+        color: '#B85C38', link: '', summary: '', subjects: '', author: '', rating: 0,
+        cover: '', file: '', file_name: '', video_url: '', completed_at: null, study: [],
+        duration: 0, start_date: today, flow: 'sequence', library_ids: [],
+        active: 1, sort: nextSort(db.projects), focused: false,
+        created_at: createdAt, archived_at: null
+      };
+      db.projects.push(record);
+    } else if (destination === 'معلومة') {
+      record = {
+        id: entryId, title: first, kind: 'مرجع', tags: '', notes: c.text,
+        link: '', author: '', rating: 0, summary: '', cover: '', file: '',
+        file_name: '', video_url: '', completed_at: null, project_ids: [],
+        created_at: createdAt, archived_at: null
+      };
+      db.library.push(record);
+    } else {
+      throw new Error('جهة التحويل غير معروفة');
+    }
     db.captures = db.captures.filter(function (item) { return String(item.id) !== String(c.id); });
     save();
-    return { id: c.id, converted: 1, converted_to: destination };
+    return clone(record);
   }
 
   /* ===== الإحصائيات ===== */

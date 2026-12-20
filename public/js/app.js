@@ -194,7 +194,7 @@
               (t.source === 'journal' ? '<span class="chip chip-auto">يوميات</span>' : '') +
               (t.source === 'study' ? '<span class="chip chip-proj">دراسة</span>' : '') +
               (t.source === 'project_habit' ? '<span class="chip chip-rest">عادة متكررة</span>' : '') +
-              (t.challenge ? '<span class="chip chip-challenge">تحدٍ: ' + esc(t.challenge.title) + '</span>' : '') +
+              (t.challenge ? '<span class="chip chip-challenge">' + (t.challenge.done ? 'تحدٍ مكتمل: ' : 'تحدٍ: ') + esc(t.challenge.title) + '</span>' : '') +
               (t.subs_mode === 'sequence' && t.subs.length > 1 ? '<span class="chip">خطوات متسلسلة</span>' : '') +
               (t.project_repeat && t.project_repeat.required > 1 ? '<span class="chip chip-auto">تكرار: ' + t.project_repeat.done + ' / ' + t.project_repeat.required + '</span>' : (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '')) +
             '</div>' +
@@ -1606,6 +1606,14 @@
       }).join('') + '</div>';
 
     html += entries.length ? entries.map(function (j) {
+      var relatedRecords = j.type === 'يومية' ? S.getJournal('', j.space || 'وعي ذاتي').filter(function (record) {
+        return record.source === 'journal' && record.date === j.date &&
+          ['مشاعر', 'قرار', 'فكرة', 'معرفة'].indexOf(record.type) >= 0;
+      }) : [];
+      var relatedHtml = relatedRecords.length ? '<div class="journal-linked-records"><strong>سجلات مرتبطة بهذا اليوم</strong>' +
+        relatedRecords.map(function (record) {
+          return '<button class="journal-linked-record" onclick="NoorApp.filterJournal(\'' + esc(record.type) + '\')"><span class="chip">' + esc(record.type) + '</span><span>' + esc(record.title || record.type) + '</span><small>سجل أصلي مرتبط بالتاريخ نفسه</small></button>';
+        }).join('') + '</div>' : '';
       return '<div class="card"><div class="card-head"><span class="card-title">' + esc(j.title || j.type) + '</span>' +
         '<span class="chip">' + esc(j.type) + '</span></div><div class="card-body">' +
         '<div class="muted">' + esc(S.fmtDateAr(j.date)) + (j.space ? ' — ' + esc(j.space) : '') +
@@ -1614,7 +1622,7 @@
         (j.tags ? '<div class="meta-line" style="margin-top:6px">' + String(j.tags).split(',').map(function (x) {
           return '<span class="chip chip-auto">' + esc(x.trim()) + '</span>';
         }).join('') + '</div>' : '') +
-        '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' +
+        '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' + relatedHtml +
         '<div style="margin-top:12px"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
         '</div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد تدوينات</strong><p>سجل يومك، مشاعرك، قراراتك، وأفكارك.</p></div>';
@@ -1936,7 +1944,7 @@
         var g = goals.find(function (x) { return String(x.id) === String(e.goal_id); });
         return '<div class="card experience"><div class="card-head"><span class="card-title">' + esc(e.title) + '</span>' +
           '<span class="chip">' + esc(e.category) + '</span></div><div class="card-body">' +
-          '<div class="muted">' + (g ? 'هدف: ' + esc(g.title) : 'تجربة مستقلة') +
+          '<div class="muted">' + (e.record_source === 'journal' ? 'مرجع إلى السجل الأصلي في الوعي الذاتي' : (g ? 'هدف: ' + esc(g.title) : 'تجربة مستقلة')) +
           (e.tags ? ' — ' + esc(e.tags) : '') + '</div>' +
           '<p style="margin-top:10px">' + nl2br(e.body) + '</p>' +
           '<button class="btn btn-sm btn-danger" style="margin-top:10px" onclick="NoorApp.archiveExperience(\'' + e.id + '\')">أرشفة</button>' +

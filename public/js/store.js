@@ -515,9 +515,9 @@
           source: t.source || 'manual', src_id: t.src_id || null, done: !!t.done, carried: !!t.carried,
           host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_source: t.subs_source || '',
           challenge: (db.challenges || []).find(function (c) {
-            return !c.archived_at && !c.done_at &&
+            return !c.archived_at &&
               (String(c.task_id || '') === String(t.id) ||
-               (t.source === 'project' && String(c.task_id || '') === String(t.src_id)));
+               (['project', 'study', 'project_habit'].indexOf(t.source) >= 0 && String(c.task_id || '') === String(t.src_id)));
           }) || null,
           project_repeat: (t.source === 'project' && t.src_id && find(db.project_tasks, t.src_id)) ? {
             required: Math.max(1, num(find(db.project_tasks, t.src_id).times, 1)),
@@ -1039,7 +1039,7 @@
       return {
         id: c.id, title: c.title, task_id: c.task_id || null,
         task_title: c.task_title || (function () {
-          var t = find(db.tasks, c.task_id) || find(db.project_tasks, c.task_id);
+          var t = find(db.tasks, c.task_id) || find(db.project_tasks, c.task_id) || find(db.projects, c.task_id);
           return t ? (t.title || t.name || '') : '';
         })(), days: num(c.days, 30),
         start: c.start || '', end: c.end || '', left: left == null ? null : Math.max(0, left),

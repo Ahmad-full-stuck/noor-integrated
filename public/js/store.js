@@ -291,7 +291,11 @@
     var pts = db.project_tasks.filter(function (t) {
       return String(t.project_id) === String(p.id) && !t.archived_at;
     });
-    if (!pts.length) return true;
+    if (p.type === 'عادة' && num(p.duration, 0) > 0) {
+      var habitStart = String(p.start_date || p.created_at || todayStr()).slice(0, 10);
+      return addDays(habitStart, num(p.duration, 0) - 1) < todayStr();
+    }
+    if (!pts.length) return !!p.completed_at;
     return pts.every(function (t) { return projectTaskCompleted(t); });
   }
   function nextBarrierHost() {
@@ -363,7 +367,7 @@
     if (!isRest) {
       db.tasks.forEach(function (t) {
         if (t.date < today && !t.done && !t.archived_at &&
-            ['barrier', 'journal', 'study'].indexOf(t.source || 'manual') < 0) {
+            ['barrier', 'journal', 'study', 'project_habit'].indexOf(t.source || 'manual') < 0) {
           t.date = today; t.carried = 1; carried++;
         }
       });
@@ -371,6 +375,21 @@
       projects.forEach(function (p) {
         if (!p.active || p.completed_at || !projectInDateRange(p, today) || !goalReady(p)) return;
         var study = Array.isArray(p.study) ? p.study : [];
+        if (p.type === 'عادة') {
+          if (daysIn(p.days).indexOf(wd) < 0) return;
+          var existsHabitProject = db.tasks.some(function (t) {
+            return t.date === today && !t.archived_at && t.source === 'project_habit' && String(t.src_id) === String(p.id);
+          });
+          if (!existsHabitProject) {
+            db.tasks.push({
+              id: uid(), date: today, title: p.name, desc: p.notes || 'عادة متكررة ضمن مدة المشروع.',
+              project_id: p.id, source: 'project_habit', src_id: p.id,
+              done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
+            });
+            generated++;
+          }
+          return;
+        }
         if (p.type === 'دراسة' && study.length) {
           /* مهمة اليوم الدراسية تُولَّد مرة واحدة يومياً؛ المؤرشفة لا تعود */
           var existsStudy = db.tasks.some(function (t) {
@@ -472,7 +491,7 @@
 
     var tasks = db.tasks.filter(function (t) {
       if (t.date !== today || t.archived_at) return false;
-      if (t.source === 'project' || t.source === 'study') {
+      if (t.source === 'project' || t.source === 'study' || t.source === 'project_habit') {
         var owner = find(db.projects, t.project_id);
         return !!(owner && !owner.archived_at && owner.active && !owner.completed_at);
       }
@@ -633,7 +652,7 @@
   function getProjects() {
     return active(db.projects).map(function (p) {
       return {
-        id: p.id, name: p.name, type: p.type || 'عام', goal_id: p.goal_id || null, start_date: p.start_date || '',
+        id: p.id, name: p.name, type: p.type || 'عام', goal_id: p.goal_id || null, start_date: p.start_date || '', days: p.days || '',
         goal_title: p.goal_id ? (find(db.goals, p.goal_id) || {}).title || '' : '',
         notes: p.notes || '', color: p.color || '#B85C38',
         author: p.author || '', rating: num(p.rating, 0), cover: p.cover || '',
@@ -648,7 +667,7 @@
               .map(function (l) { return { id: l.id, title: l.title, kind: l.kind, link: l.link || '' }; })
           };
         }),
-        duration: num(p.duration, 0), flow: p.flow || 'sequence',
+        duration: num(p.duration, 0), days: p.days || '', flow: p.flow || 'sequence',
         library: db.library.filter(function (l) { return !l.archived_at && (p.library_ids || []).indexOf(l.id) >= 0; })
           .map(function (l) { return { id: l.id, title: l.title, kind: l.kind, link: l.link || '' }; }),
         active: !!p.active, sort: p.sort || 0, focused: !!p.focused,
@@ -675,7 +694,7 @@
       cover: String(b.cover || ''), file: String(b.file || ''), file_name: String(b.file_name || ''),
       video_url: String(b.video_url || ''), completed_at: null,
       study: [],
-      duration: num(b.duration, 0), start_date: String(b.start_date || todayStr()).slice(0, 10), flow: b.flow || 'sequence',
+      duration: num(b.duration, 0), days: String(b.days || ''), start_date: String(b.start_date || todayStr()).slice(0, 10), flow: b.flow || 'sequence',
       library_ids: (b.library_ids || []).map(String),
       active: 1, sort: nextSort(db.projects), focused: !!b.focused, created_at: now(), archived_at: null
     };
@@ -684,7 +703,7 @@
   function updateProject(id, b) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
-    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused','start_date'].forEach(function (k) {
+    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused','start_date','days'].forEach(function (k) {
       if (b[k] !== undefined) p[k] = (k === 'goal_id' && b[k]) ? String(b[k]) : b[k];
     });
     if (b.duration !== undefined) p.duration = num(b.duration, 0);
@@ -700,7 +719,7 @@
     });
     db.tasks.forEach(function (task) {
       if (String(task.project_id) === String(id) &&
-          (task.source === 'project' || task.source === 'study') && !task.archived_at) task.archived_at = at;
+          (task.source === 'project' || task.source === 'study' || task.source === 'project_habit') && !task.archived_at) task.archived_at = at;
     });
     save();
   }
@@ -1313,12 +1332,13 @@
   function projectStats() {
     return active(db.projects).map(function (p) {
       var projectTasks = active(db.project_tasks).filter(function (t) { return String(t.project_id) === String(p.id); });
+      var habitTasks = db.tasks.filter(function (t) { return t.source === 'project_habit' && String(t.project_id) === String(p.id) && !t.archived_at; });
       var studyTasks = (p.study || []).reduce(function (all, subject) {
         return all.concat((subject.tasks || []).map(function (t) { return { done: !!t.done }; }));
       }, []);
-      var total = projectTasks.length + studyTasks.length;
+      var total = projectTasks.length + studyTasks.length + habitTasks.length;
       var done = projectTasks.filter(function (t) { return projectTaskCompleted(t); }).length +
-        studyTasks.filter(function (t) { return t.done; }).length;
+        studyTasks.filter(function (t) { return t.done; }).length + habitTasks.filter(function (t) { return t.done; }).length;
       var minutes = db.sessions.filter(function (session) {
         return String(session.project_id) === String(p.id) && session.mode !== 'break' &&
           session.mode !== 'short' && session.mode !== 'long';

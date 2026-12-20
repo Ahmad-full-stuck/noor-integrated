@@ -193,6 +193,7 @@
               (t.source === 'barrier' ? '<span class="chip chip-challenge">كسر حد</span>' : '') +
               (t.source === 'journal' ? '<span class="chip chip-auto">يوميات</span>' : '') +
               (t.source === 'study' ? '<span class="chip chip-proj">دراسة</span>' : '') +
+              (t.source === 'project_habit' ? '<span class="chip chip-rest">عادة متكررة</span>' : '') +
               (t.challenge ? '<span class="chip chip-challenge">تحدٍ: ' + esc(t.challenge.title) + '</span>' : '') +
               (t.subs_mode === 'sequence' && t.subs.length > 1 ? '<span class="chip">خطوات متسلسلة</span>' : '') +
               (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '') +
@@ -414,7 +415,17 @@
     }).join('') + '</div></div>';
   }
   function pickedDays() {
-    return $$('input[name="days"]:checked').map(function (x) { return x.value; }).join(',');
+    return $('input[name="days"]:checked').map(function (x) { return x.value; }).join(',');
+  }
+  function projectDaysPicker(selected) {
+    var values = String(selected || '').split(',').map(Number);
+    return '<div class="field"><label>أيام ظهور العادة (يُستخدم هذا الحقل عند اختيار نوع «عادة»)</label><div class="project-day-picker">' +
+      S.WEEKDAYS.map(function (name, i) {
+        return '<label><input type="checkbox" name="project-days" value="' + i + '"' + (values.indexOf(i) >= 0 ? ' checked' : '') + '> ' + esc(name) + '</label>';
+      }).join('') + '</div><p class="muted">تظهر العادة في الأيام المحددة فقط طوال مدة المشروع.</p></div>';
+  }
+  function pickedProjectDays() {
+    return $('input[name="project-days"]:checked').map(function (x) { return x.value; }).join(',');
   }
 
   function openValue(id) {
@@ -627,14 +638,15 @@
       var projectEnd = p.duration > 0 && projectStart ? S.addDays(projectStart, p.duration - 1) : '';
       var projectInWindow = (!projectStart || today >= projectStart) && (!projectEnd || today <= projectEnd);
       var remaining = (p.tasks || []).filter(function (t) { return !t.completed_at; }).length;
+      var taskSummary = p.type === 'عادة' ? 'عادة متكررة' : remaining + ' مهمة';
       var focus = projectFocusMinutes(p.id);
       var subText = p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز';
       var isMedia = p.type !== 'عام';
       var cover = isMedia && p.cover ? `<div class="pcard-cover"><img src="${esc(p.cover)}" alt="" loading="lazy" onerror="this.closest('.pcard-cover').style.display='none'"></div>` : '';
       var rating = p.rating > 0 ? `<span class="stars" title="${p.rating} من 5">${libStarsHTML(p.rating)}</span>` : '';
       var mediaMeta = (isMedia && (p.author || p.rating > 0)) ? `<div class="pcard-meta">${p.author ? `<span class="pcard-author">${pt.icon} ${esc(p.author)}</span>` : ''}${rating}</div>` : '';
-      var weekTag = g ? (goalStart + (goalEnd ? ' — ' + goalEnd : '')) :
-        (projectStart ? (projectStart + (projectEnd ? ' — ' + projectEnd : ' — مفتوح')) : (p.duration ? '⏱ ' + p.duration + ' يوم' : ''));
+      var weekTag = p.type === 'عادة' ? ('أيام: ' + daysLabel(p.days)) : (g ? (goalStart + (goalEnd ? ' — ' + goalEnd : '')) :
+        (projectStart ? (projectStart + (projectEnd ? ' — ' + projectEnd : ' — مفتوح')) : (p.duration ? '⏱ ' + p.duration + ' يوم' : '')));
       return `
       <div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${esc(p.color) || '#B85C38'}" onclick="NoorApp.openProjectTasks('${p.id}')" title="اضغط للدخول إلى المشروع وتعديل مهامه">
         ${cover}
@@ -651,7 +663,7 @@
             <span class="chip ${p.type === 'كتاب' ? 'chip-blue' : (p.type === 'فيديو' ? 'chip-warn' : 'chip-gray')}">${pt.icon} ${esc(pt.title)}</span>
             <span class="tag ${inWindow ? 'gold' : 'blue'}">${inWindow && projectInWindow ? 'ضمن المدة الزمنية' : (today < (projectStart || goalStart || today) ? 'لم يبدأ بعد' : 'خارج المدة')}</span>
             ${weekTag ? `<span class="tag gray">${weekTag}</span>` : ''}
-            <span class="tag gray">${remaining} مهمة</span>
+            <span class="tag gray">${esc(taskSummary)}</span>
             ${(p.library && p.library.length) ? `<span class="tag blue">📎 ${p.library.length} مصدر</span>` : ''}
             ${p.link ? `<a class="tag blue" href="${esc(p.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="فتح الرابط المباشر">🔗 رابط</a>` : ''}
           </span>
@@ -917,6 +929,7 @@
       '<div class="field"><label>الهدف</label><select class="input" id="p-goal"><option value="">بدون هدف</option>' +
         goals.map(function (g) { return '<option value="' + g.id + '"' + (p && p.goal_id === g.id ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="field"><label>ملاحظات المشروع نفسه</label><textarea class="input" id="p-notes" rows="3">' + esc(p ? p.notes : '') + '</textarea></div>' +
+      projectDaysPicker(p ? p.days : '') +
       '<div class="grid grid-2"><div class="field"><label>تاريخ بداية المشروع</label><input class="input" type="date" id="p-start" value="' + esc(p ? (p.start_date || S.todayStr()) : S.todayStr()) + '"></div><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div></div>' +
       '<div class="field"><label>طريقة ظهور مشاريع الهدف</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div>' +
 
@@ -936,7 +949,7 @@
     var b = {
       name: name, type: $('#p-type').value, goal_id: $('#p-goal').value || null,
       notes: $('#p-notes').value.trim(), color: $('#p-color').value,
-      duration: $('#p-duration').value, start_date: $('#p-start').value, flow: $('#p-flow').value,
+      duration: $('#p-duration').value, start_date: $('#p-start').value, days: pickedProjectDays(), flow: $('#p-flow').value,
       link: $('#p-link').value.trim(), subjects: $('#p-subjects').value.trim(),
       summary: $('#p-summary').value.trim(),
       author: $('#p-author') ? $('#p-author').value.trim() : '',

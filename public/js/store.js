@@ -299,7 +299,15 @@
       return (a.sort || 0) - (b.sort || 0) || String(a.created_at || '').localeCompare(b.created_at || '');
     });
     if (!list.length) return null;
-    return list.find(function (h) { return !h.used_at; }) || list[0];
+    var limit = Math.max(1, num(db.settings.barrier_limit, 5));
+    function hasRemaining(h) {
+      return db.barrier_tasks.some(function (t) {
+        return String(t.host_id) === String(h.id) && !t.archived_at && !t.used_at &&
+          (db.barrier_tasks.filter(function (x) { return String(x.host_id) === String(h.id) && !x.archived_at; })
+            .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }).slice(0, limit).some(function (x) { return String(x.id) === String(t.id); }));
+      });
+    }
+    return list.find(hasRemaining) || list[0];
   }
   function nextBarrierTask(hostId, weekday) {
     var limit = Math.max(1, num(db.settings.barrier_limit, 5));
@@ -344,6 +352,8 @@
     var parallelGoals = Number(db.settings.parallel_projects) === 1;
     function goalReady(p) {
       if (!p.goal_id || parallelGoals || p.flow === 'parallel') return true;
+      var goal = find(db.goals, p.goal_id);
+      if (goal && goal.archived_at) return false;
       var list = goalProjects[String(p.goal_id)] || [];
       var idx = list.findIndex(function (x) { return String(x.id) === String(p.id); });
       for (var i = 0; i < idx; i++) if (!projectCompleted(list[i])) return false;
@@ -460,7 +470,14 @@
       journalTask.done = 1;
     }
 
-    var tasks = db.tasks.filter(function (t) { return t.date === today && !t.archived_at; })
+    var tasks = db.tasks.filter(function (t) {
+      if (t.date !== today || t.archived_at) return false;
+      if (t.source === 'project' || t.source === 'study') {
+        var owner = find(db.projects, t.project_id);
+        return !!(owner && !owner.archived_at && owner.active && !owner.completed_at);
+      }
+      return true;
+    })
       .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); })
       .map(function (t) {
         return {
@@ -672,7 +689,16 @@
   function archiveProject(id) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
-    p.archived_at = now(); save();
+    var at = now();
+    p.archived_at = at;
+    db.project_tasks.forEach(function (task) {
+      if (String(task.project_id) === String(id) && !task.archived_at) task.archived_at = at;
+    });
+    db.tasks.forEach(function (task) {
+      if (String(task.project_id) === String(id) &&
+          (task.source === 'project' || task.source === 'study') && !task.archived_at) task.archived_at = at;
+    });
+    save();
   }
   function linkLibraryToProject(projectId, libId) {
     var p = find(db.projects, projectId), l = find(db.library, libId);
@@ -768,7 +794,12 @@
   function archiveProjectTask(id) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    t.archived_at = now(); save();
+    var at = now();
+    t.archived_at = at;
+    db.tasks.forEach(function (task) {
+      if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) task.archived_at = at;
+    });
+    save();
   }
   function toggleProjectTask(id) {
     var t = find(db.project_tasks, id);
@@ -1377,6 +1408,11 @@
     var item = find(tables[type] || [], id);
     if (!item) throw new Error('العنصر المؤرشف غير موجود');
     item.archived_at = null;
+    if (type === 'مشروع') {
+      db.project_tasks.forEach(function (task) {
+        if (String(task.project_id) === String(id)) task.archived_at = null;
+      });
+    }
     save();
     return clone(item);
   }

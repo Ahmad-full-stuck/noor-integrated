@@ -946,10 +946,15 @@
   function saveProject(id) {
     var name = $('#p-name').value.trim();
     if (!name) return toast('اكتب اسم المشروع', 'bad');
+    var projectType = $('#p-type').value;
+    var projectDays = pickedProjectDays();
+    var projectDuration = Number($('#p-duration').value || 0);
+    if (projectType === 'عادة' && !projectDays) return toast('حدد أيام ظهور العادة', 'bad');
+    if (projectType === 'عادة' && projectDuration < 1) return toast('حدد مدة تنتهي بعدها العادة', 'bad');
     var b = {
-      name: name, type: $('#p-type').value, goal_id: $('#p-goal').value || null,
+      name: name, type: projectType, goal_id: $('#p-goal').value || null,
       notes: $('#p-notes').value.trim(), color: $('#p-color').value,
-      duration: $('#p-duration').value, start_date: $('#p-start').value, days: pickedProjectDays(), flow: $('#p-flow').value,
+      duration: projectDuration, start_date: $('#p-start').value, days: projectDays, flow: $('#p-flow').value,
       link: $('#p-link').value.trim(), subjects: $('#p-subjects').value.trim(),
       summary: $('#p-summary').value.trim(),
       author: $('#p-author') ? $('#p-author').value.trim() : '',
@@ -965,7 +970,7 @@
     openModal(t ? 'تعديل المهمة المتكررة' : 'مهمة متكررة',
       '<div class="field"><label>العنوان</label><input class="input" id="pt-title" value="' + esc(t ? t.title : '') + '"></div>' +
       '<div class="field"><label>الوصف</label><textarea class="input" id="pt-desc" rows="2">' + esc(t ? t.desc : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>عدد مرات الإنجاز المطلوبة</label><input class="input" type="number" min="1" id="pt-times" value="' + (t ? t.times : 1) + '"></div>' +
+      '<div class="grid grid-2"><div class="field"><label>عدد مرات الإنجاز المطلوبة خلال المشروع كله</label><input class="input" type="number" min="1" id="pt-times" value="' + (t ? t.times : 1) + '"></div>' +
       '<div class="field"><label>الظهور</label><select class="input" id="pt-mode"><option value="sequence"' + (t && t.mode === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (t && t.mode === 'parallel' ? ' selected' : '') + '>مستقل</option></select></div></div>' +
       dayPicker(t ? t.days : '') +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveProjectTask(\'' + projectId + '\',' + (t ? "'" + t.id + "'" : 'null') + ')">حفظ</button>' +
@@ -974,8 +979,10 @@
   function saveProjectTask(projectId, id) {
     var title = $('#pt-title').value.trim();
     if (!title) return toast('اكتب العنوان', 'bad');
+    var allowedDays = pickedDays();
+    if (!allowedDays) return toast('حدد يوماً واحداً على الأقل لظهور المهمة', 'bad');
     var b = {
-      title: title, desc: $('#pt-desc').value.trim(), days: pickedDays(),
+      title: title, desc: $('#pt-desc').value.trim(), days: allowedDays,
       times: $('#pt-times').value, mode: $('#pt-mode').value
     };
     tryFn(function () { if (id) S.updateProjectTask(id, b); else S.addProjectTask(projectId, b); if (state.page === 'projects' || state.page === 'today') { if (state.page === 'projects') renderProjects(); else renderToday(); } updateTop(); if (!$('#modalOverlay').classList.contains('hidden')) openProjectTasks(projectId); else closeModal(); });

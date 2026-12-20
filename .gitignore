@@ -1,0 +1,23 @@
+# Runtime data (created by server.js)
+noor.db
+noor.db-wal
+noor.db-shm
+*.db
+*.db-wal
+*.db-shm
+
+# Logs
+*.log
+/tmp
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+
+# Node (none required, but keep clean)
+node_modules/

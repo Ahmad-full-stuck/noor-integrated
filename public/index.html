@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نور | النظام المتكامل</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ctext x='32' y='46' font-size='42' font-family='serif' font-weight='700' text-anchor='middle' fill='%23F4F4F0'%3E%D9%86%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css?v=14">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- الشريط الجانبي -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand-row">
+        <div class="brand-logo" aria-hidden="true">ن</div>
+        <div class="brand-text">
+          <h1 class="sidebar-title">نور</h1>
+          <p class="sidebar-subtitle">النظام الشامل لإدارة الحياة</p>
+        </div>
+      </div>
+      <div class="today-status" id="todayStatus">
+        <span class="status-dot connected" id="statusDot"></span>
+        <span id="statusText">جاهز للعمل</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-item active" data-page="today">
+        <span class="nav-number">01</span>
+        <span class="nav-name">اليوم</span>
+        <span class="nav-hint">مهامك الآن</span>
+      </button>
+      <button class="nav-item" data-page="vision">
+        <span class="nav-number">02</span>
+        <span class="nav-name">الرؤية</span>
+        <span class="nav-hint">قيم وأهداف</span>
+      </button>
+      <button class="nav-item" data-page="projects">
+        <span class="nav-number">03</span>
+        <span class="nav-name">المشاريع</span>
+        <span class="nav-hint">خطط وتنفيذ</span>
+      </button>
+      <button class="nav-item" data-page="timer">
+        <span class="nav-number">04</span>
+        <span class="nav-name">المؤقت</span>
+        <span class="nav-hint">تركيز وجلسات</span>
+      </button>
+      <button class="nav-item" data-page="stats">
+        <span class="nav-number">05</span>
+        <span class="nav-name">الإحصائيات</span>
+        <span class="nav-hint">قياس وتطوير</span>
+      </button>
+      <button class="nav-item" data-page="journal">
+        <span class="nav-number">06</span>
+        <span class="nav-name">التدوين</span>
+        <span class="nav-hint">يوميات ومعرفة</span>
+      </button>
+      <button class="nav-item" data-page="library">
+        <span class="nav-number">07</span>
+        <span class="nav-name">المكتبة</span>
+        <span class="nav-hint">مصادر ومراجع</span>
+      </button>
+      <button class="nav-item" data-page="archive">
+        <span class="nav-number">08</span>
+        <span class="nav-name">الأرشيف</span>
+        <span class="nav-hint">كل سجلاتك</span>
+      </button>
+      <button class="nav-item" data-page="experiences">
+        <span class="nav-number">09</span>
+        <span class="nav-name">التجارب</span>
+        <span class="nav-hint">تصنيفات ومعرفة</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="btn-sidebar" onclick="NoorApp.toggleSidebar()" title="إخفاء القائمة الجانبية"><span class="sb-ic">⇤</span><span class="sb-txt">إخفاء القائمة</span></button>
+      <button class="btn-sidebar" onclick="NoorApp.openSettings()"><span class="sb-ic">⚙</span><span class="sb-txt">الإعدادات</span></button>
+      <button class="btn-sidebar" id="soundBtn" onclick="NoorApp.toggleSound()" title="كتم الأصوات">
+        <span class="sb-ic">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"></path>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M18.36 5.64a9 9 0 0 1 0 12.72"></path>
+          </svg>
+        </span>
+        <span class="sb-txt" id="soundLabel">صوت</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- مساحة العمل -->
+  <main class="workspace">
+    <header class="workspace-header">
+      <div class="workspace-info">
+        <h2 class="workspace-title" id="page-title">اليوم</h2>
+        <p class="workspace-desc" id="page-desc">مهامك اليومية وكل ما يخص التنفيذ</p>
+      </div>
+      <div class="header-right">
+        <div class="workspace-date" id="top-date"></div>
+        <div class="clock" id="top-clock"></div>
+        <div class="fab-wrap" id="fabWrap">
+          <div class="fab-menu" id="fabMenu"></div>
+          <button class="fab" id="fabMain" onclick="NoorApp.toggleFab()" title="إضافة سريعة" aria-expanded="false">
+            <span class="fab-plus">+</span><span class="fab-label">إضافة سريعة</span>
+          </button>
+          <button class="sidebar-toggle" onclick="NoorApp.toggleSidebar()" title="إظهار/إخفاء القائمة الجانبية"><span class="hamburger"></span> القائمة</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="content-area" id="content">
+      <div class="loading">جارٍ التحميل…</div>
+    </div>
+  </main>
+
+</div>
+
+<!-- مربع التقاط سريع -->
+<div class="capture-box hidden" id="captureBox">
+  <div class="capture-head">
+    <span>التقاط سريع</span>
+    <button class="icon-btn" onclick="NoorApp.toggleCapture()" title="إغلاق">✕</button>
+  </div>
+  <textarea class="input" id="captureText" rows="3" placeholder="اكتب فكرة، مهمة، أو ملاحظة…"></textarea>
+  <div class="capture-actions">
+    <button class="btn btn-sm" onclick="NoorApp.saveCapture()">حفظ في التدوين</button>
+    <button class="btn btn-sm btn-ghost" onclick="NoorApp.saveCaptureAsTask()">حفظ كمهمة</button>
+  </div>
+</div>
+
+<!-- نافذة عامة -->
+<div class="modal-overlay hidden" id="modalOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle"></span>
+      <button class="modal-close" onclick="NoorApp.closeModal()" title="إغلاق">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script src="js/store.js?v=11"></script>
+<script src="js/app.js?v=13"></script>
+</body>
+</html>

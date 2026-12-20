@@ -1079,11 +1079,28 @@
 
   /* ===== التجارب والتصنيفات ===== */
   function getExperiences(category, goalId) {
-    return active(db.experiences).filter(function (e) {
+    var stored = active(db.experiences).filter(function (e) {
       return (!category || e.category === category) && (!goalId || String(e.goal_id) === String(goalId));
-    }).map(clone).sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
+    }).map(function (e) {
+      var item = clone(e); item.record_source = 'experience'; return item;
+    });
+    /* الأفكار والمعرفة تبقى في سجل التدوين الأصلي وتُعرض هنا كرابط مشتق فقط. */
+    var linked = active(db.journal).filter(function (j) {
+      return (j.type === 'فكرة' || j.type === 'معرفة') &&
+        (!category || (j.type === 'فكرة' ? 'أفكار وأجوبة' : 'معرفة') === category) && !goalId;
+    }).map(function (j) {
+      return {
+        id: j.id, title: j.title || j.type, body: j.body || '',
+        category: j.type === 'فكرة' ? 'أفكار وأجوبة' : 'معرفة',
+        goal_id: null, tags: j.tags || '', created_at: j.created_at || '',
+        record_source: 'journal', source_space: j.space || 'وعي ذاتي'
+      };
+    });
+    return stored.concat(linked).sort(function (a, b) {
+      return (b.created_at || '').localeCompare(a.created_at || '');
+    });
   }
-  function addExperience(b) {
+    function addExperience(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان التجربة مطلوب');
     var e = {
@@ -1093,7 +1110,15 @@
     };
     db.experiences.push(e); save(); return clone(e);
   }
-  function archiveExperience(id) { var e = find(db.experiences, id); if (e) { e.archived_at = now(); save(); } }
+  function archiveExperience(id) {
+    var e = find(db.experiences, id);
+    if (e) { e.archived_at = now(); save(); return; }
+    var journalRecord = find(db.journal, id);
+    if (journalRecord && (journalRecord.type === 'فكرة' || journalRecord.type === 'معرفة')) {
+      journalRecord.archived_at = now();
+      save();
+    }
+  }
 
   /* ===== يوم العطلة ===== */
   function getRestTasks() { return clone(active(db.rest_tasks)); }
@@ -1375,7 +1400,7 @@
     active(db.library).forEach(function (l) { counts[l.kind || 'مرجع'] = (counts[l.kind || 'مرجع'] || 0) + 1; });
     return {
       library: counts,
-      experiences: active(db.experiences).length,
+      experiences: active(db.experiences).length + db.journal.filter(function (j) { return !j.archived_at && (j.type === 'فكرة' || j.type === 'معرفة'); }).length,
       summaries: active(db.projects).filter(function (p) { return String(p.summary || '').trim(); }).length,
       ideas: db.journal.filter(function (j) { return !j.archived_at && j.type === 'فكرة'; }).length,
       knowledge: db.journal.filter(function (j) { return !j.archived_at && j.type === 'معرفة'; }).length

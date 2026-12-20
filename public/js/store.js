@@ -103,7 +103,14 @@
       p.study = p.study || [];
       if (!p.start_date) p.start_date = String(p.created_at || todayStr()).slice(0, 10);
     });
-    db.tasks.forEach(function (t) { t.subs = t.subs || []; });
+    db.tasks.forEach(function (t) {
+      t.subs = t.subs || [];
+      if (t.source === 'project' && num(t.need, 1) > 1) {
+        t.done_count = num(t.done_count, 0) || (t.done ? 1 : 0);
+        t.need = 1;
+        t.done = num(t.done_count, 0) >= 1 ? 1 : 0;
+      }
+    });
     var legacyDates = db.tasks.map(function (t) { return t.date; })
       .concat(db.journal.map(function (j) { return j.date; }))
       .concat(db.captures.map(function (c) { return c.date; }))
@@ -412,6 +419,7 @@
           return String(t.project_id) === String(p.id) && !t.archived_at;
         }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
         pts.forEach(function (pt, idx) {
+          if (projectTaskCompleted(pt)) return;
           if (daysIn(pt.days).indexOf(wd) === -1) return;
           if (pt.mode !== 'parallel') {
             for (var j = 0; j < idx; j++) {
@@ -871,8 +879,11 @@
         created_at: g.created_at,
         projects: active(db.projects).filter(function (p) { return p.goal_id === g.id; }).length,
         evals: db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); }).length,
-        last_score: (db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); })
-          .sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })[0] || {}).score || null
+        last_score: (function () {
+          var latest = db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); })
+            .sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })[0];
+          return latest ? num(latest.score, 0) : null;
+        })()
       };
     });
   }

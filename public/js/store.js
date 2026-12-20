@@ -26,7 +26,8 @@
     barrier_limit: 5,
     barrier_cycle: 3,
     parallel_projects: 0,
-    cycle_start: todayStr()
+    cycle_start: todayStr(),
+    plan_start: todayStr()
   };
 
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -97,8 +98,22 @@
     var f = fresh();
     Object.keys(f).forEach(function (k) { if (db[k] === undefined) db[k] = f[k]; });
     Object.keys(DEFAULTS).forEach(function (k) { if (db.settings[k] === undefined) db.settings[k] = DEFAULTS[k]; });
-    db.projects.forEach(function (p) { p.study = p.study || []; });
+    db.projects.forEach(function (p) {
+      p.study = p.study || [];
+      if (!p.start_date) p.start_date = String(p.created_at || todayStr()).slice(0, 10);
+    });
     db.tasks.forEach(function (t) { t.subs = t.subs || []; });
+    var legacyDates = db.tasks.map(function (t) { return t.date; })
+      .concat(db.journal.map(function (j) { return j.date; }))
+      .concat(db.captures.map(function (c) { return c.date; }))
+      .filter(function (d) { return String(d || '').length === 10; }).sort();
+    if (!db.settings.plan_start) db.settings.plan_start = legacyDates[0] || todayStr();
+    db.goals.forEach(function (g) {
+      if (!g.start_date) g.start_date = addDays(db.settings.plan_start, (Math.max(1, num(g.week, 1)) - 1) * 7);
+      if (!g.end_date) g.end_date = addDays(g.start_date, Math.max(1, num(g.weeks, 1)) * 7 - 1);
+    });
+    db.library.forEach(function (l) { if (l.archived_at === undefined) l.archived_at = null; });
+    db.journal.forEach(function (j) { if (j.archived_at === undefined) j.archived_at = null; });
     db.captures.forEach(function (c) { if (c.converted_to === undefined) c.converted_to = ''; });
     db.barrier_hosts.forEach(function (h) { if (h.used_at === undefined) h.used_at = null; });
   }
@@ -256,15 +271,27 @@
   /* ===== المهام اليومية ===== */
   function projectTaskDone(ptId) {
     return db.tasks.filter(function (t) {
-      return String(t.src_id) === String(ptId) && t.done && !t.archived_at;
-    }).length;
+      return t.source === 'project' && String(t.src_id) === String(ptId) && !t.archived_at;
+    }).reduce(function (sum, t) {
+      var need = Math.max(1, num(t.need, 1));
+      return sum + (num(t.done_count, 0) > 0 ? num(t.done_count, 0) : (t.done ? need : 0));
+    }, 0);
+  }
+  function projectTaskCompleted(pt) {
+    return !!(pt && (pt.completed_at || projectTaskDone(pt.id) >= Math.max(1, num(pt.times, 1))));
+  }
+  function projectInDateRange(p, date) {
+    var start = String(p.start_date || p.created_at || date).slice(0, 10);
+    if (start && start > date) return false;
+    var duration = Math.max(0, num(p.duration, 0));
+    return !(duration > 0 && addDays(start || date, duration - 1) < date);
   }
   function projectCompleted(p) {
     var pts = db.project_tasks.filter(function (t) {
       return String(t.project_id) === String(p.id) && !t.archived_at;
     });
     if (!pts.length) return true;
-    return pts.every(function (t) { return projectTaskDone(t.id) >= Math.max(1, num(t.times, 1)); });
+    return pts.every(function (t) { return projectTaskCompleted(t); });
   }
   function nextBarrierHost() {
     var list = active(db.barrier_hosts).sort(function (a, b) {
@@ -273,10 +300,17 @@
     if (!list.length) return null;
     return list.find(function (h) { return !h.used_at; }) || list[0];
   }
-  function nextBarrierTask() {
-    var list = active(db.barrier_tasks).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
-    if (!list.length) return null;
-    return list.find(function (t) { return !t.used_at; }) || list[0];
+  function nextBarrierTask(hostId, weekday) {
+    var limit = Math.max(1, num(db.settings.barrier_limit, 5));
+    var list = active(db.barrier_tasks).filter(function (t) {
+      return String(t.host_id) === String(hostId);
+    }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }).slice(0, limit);
+    var allowed = list.filter(function (t) {
+      var days = daysIn(t.days);
+      return !days.length || days.indexOf(weekday) >= 0;
+    });
+    if (!allowed.length) return null;
+    return allowed.find(function (t) { return !t.used_at; }) || allowed[0];
   }
   function setBarrierProgress(taskId, done) {
     var t = find(db.tasks, taskId);
@@ -324,7 +358,7 @@
       });
 
       projects.forEach(function (p) {
-        if (!p.active || !goalReady(p)) return;
+        if (!p.active || p.completed_at || !projectInDateRange(p, today) || !goalReady(p)) return;
         var study = Array.isArray(p.study) ? p.study : [];
         if (p.type === 'دراسة' && study.length) {
           /* مهمة اليوم الدراسية تُولَّد مرة واحدة يومياً؛ المؤرشفة لا تعود */
@@ -351,7 +385,7 @@
             for (var j = 0; j < idx; j++) {
               var prev = pts[j];
               if (prev.mode === 'parallel') continue;
-              if (projectTaskDone(prev.id) < Math.max(1, num(prev.times, 1))) return;
+              if (!projectTaskCompleted(prev)) return;
             }
           }
           var exists = db.tasks.some(function (t) {
@@ -369,7 +403,7 @@
       });
 
       if (isBarrier) {
-        var host = nextBarrierHost(), bt = nextBarrierTask();
+        var host = nextBarrierHost(), bt = host ? nextBarrierTask(host.id, wd) : null;
         if (host || bt) {
           var existsB = db.tasks.some(function (t) {
             return t.date === today && t.source === 'barrier';
@@ -411,18 +445,18 @@
       });
     }
 
-    var hasJournal = db.journal.some(function (j) { return j.date === today && j.type === 'يومية'; });
-    var hasJournalTask = db.tasks.some(function (t) {
-      return t.date === today && t.source === 'journal';
-    });
-    if (!hasJournal && !hasJournalTask) {
+    var hasJournal = db.journal.some(function (j) { return j.date === today && j.type === 'يومية' && !j.archived_at; });
+    var journalTask = db.tasks.find(function (t) { return t.date === today && t.source === 'journal' && !t.archived_at; });
+    if (!journalTask) {
       db.tasks.push({
         id: uid(), date: today, title: 'كتابة يوميات اليوم',
         desc: 'دوّن أحداث اليوم ومشاعرك وقراراتك وأفكارك. بعد إنجازها تظهر المراجعة الدورية إن حان موعدها.',
         project_id: null, source: 'journal', src_id: null,
-        done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
+        done: hasJournal ? 1 : 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
       });
       generated++;
+    } else if (hasJournal && !journalTask.done) {
+      journalTask.done = 1;
     }
 
     var tasks = db.tasks.filter(function (t) { return t.date === today && !t.archived_at; })
@@ -1100,12 +1134,8 @@
     save();
   }
   function planDay() {
-    var dates = db.tasks.map(function (t) { return t.date; })
-      .concat(db.journal.map(function (j) { return j.date; }))
-      .concat(db.captures.map(function (c) { return c.date; }))
-      .filter(Boolean).sort();
-    if (!dates.length) return 1;
-    return Math.max(1, dayDiff(dates[0], todayStr()) + 1);
+    var start = db.settings.plan_start || todayStr();
+    return Math.max(1, dayDiff(start, todayStr()) + 1);
   }
   function periodStats(from, to) {
     var tasks = db.tasks.filter(function (t) { return t.date >= from && t.date <= to && !t.archived_at; });

@@ -168,3 +168,51 @@ test('the current-day historical snapshot refreshes after new work', async () =>
   const after = store.getSnapshots().find(item => item.date === store.todayStr()).stats.total;
   assert.equal(after, before + 1);
 });
+
+
+test('habit projects generate only on configured weekdays and stop after their duration', async () => {
+  const store = await freshStore();
+  const weekday = new Date().getDay();
+  const skippedDay = (weekday + 1) % 7;
+  const habit = store.addProject({
+    name: 'تمرين يومي',
+    type: 'عادة',
+    duration: 10,
+    start_date: store.todayStr(),
+    days: String(skippedDay)
+  });
+  assert.equal(store.daily().tasks.some(item => item.source === 'project_habit' && item.project_id === habit.id), false);
+  store.updateProject(habit.id, { days: '0,1,2,3,4,5,6' });
+  assert.equal(store.daily().tasks.some(item => item.source === 'project_habit' && item.project_id === habit.id), true);
+
+  const completedHabit = store.addProject({
+    name: 'عادة انتهت مدتها',
+    type: 'عادة',
+    goal_id: 'habit-goal',
+    duration: 1,
+    start_date: store.addDays(store.todayStr(), -2),
+    days: '0,1,2,3,4,5,6'
+  });
+  const nextProject = store.addProject({
+    name: 'المشروع التالي',
+    type: 'عام',
+    goal_id: 'habit-goal'
+  });
+  store.addProjectTask(nextProject.id, { title: 'مهمة المشروع التالي', days: '0,1,2,3,4,5,6' });
+  const tasks = store.daily().tasks;
+  assert.equal(tasks.some(item => item.project_id === completedHabit.id && item.source === 'project_habit'), false);
+  assert.equal(tasks.some(item => item.project_id === nextProject.id && item.source === 'project'), true);
+});
+
+test('an empty project blocks the next project until it is explicitly completed', async () => {
+  const store = await freshStore();
+  const goal = store.addGoal({ title: 'هدف التسلسل', start_date: store.todayStr(), end_date: store.addDays(store.todayStr(), 30) });
+  const first = store.addProject({ name: 'المشروع الأول بلا مهام', goal_id: goal.id });
+  const second = store.addProject({ name: 'المشروع الثاني', goal_id: goal.id });
+  store.addProjectTask(second.id, { title: 'مهمة الثاني', days: '0,1,2,3,4,5,6' });
+  let tasks = store.daily().tasks;
+  assert.equal(tasks.some(item => item.project_id === second.id && item.source === 'project'), false);
+  store.setProjectComplete(first.id, true);
+  tasks = store.daily().tasks;
+  assert.equal(tasks.some(item => item.project_id === second.id && item.source === 'project'), true);
+});

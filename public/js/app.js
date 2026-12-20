@@ -1424,13 +1424,13 @@
       </div>
 
       <div class="card">
-        \${cardHead('🗓', 'مقارنة فترتين مخصصتين', 'حدد تاريخ بداية ونهاية لكل فترة وقارن الإنجاز والوقت', '')}
+        ${cardHead('🗓', 'مقارنة فترتين مخصصتين', 'حدد تاريخ بداية ونهاية لكل فترة وقارن الإنجاز والوقت', '')}
         <div class="card-body">
           <div class="grid grid-2 custom-compare-fields">
-            <div class="field"><label>بداية الفترة الأولى</label><input class="input" type="date" id="compare-a-from" value="\${compareStartA}"></div>
-            <div class="field"><label>نهاية الفترة الأولى</label><input class="input" type="date" id="compare-a-to" value="\${compareEndA}"></div>
-            <div class="field"><label>بداية الفترة الثانية</label><input class="input" type="date" id="compare-b-from" value="\${compareStartB}"></div>
-            <div class="field"><label>نهاية الفترة الثانية</label><input class="input" type="date" id="compare-b-to" value="\${compareEndB}"></div>
+            <div class="field"><label>بداية الفترة الأولى</label><input class="input" type="date" id="compare-a-from" value="${compareStartA}"></div>
+            <div class="field"><label>نهاية الفترة الأولى</label><input class="input" type="date" id="compare-a-to" value="${compareEndA}"></div>
+            <div class="field"><label>بداية الفترة الثانية</label><input class="input" type="date" id="compare-b-from" value="${compareStartB}"></div>
+            <div class="field"><label>نهاية الفترة الثانية</label><input class="input" type="date" id="compare-b-to" value="${compareEndB}"></div>
           </div>
           <div class="meta-line"><button class="btn" onclick="NoorApp.compareCustomStats()">قارن الفترتين</button></div>
           <div id="customCompareResult" class="custom-compare-result" aria-live="polite"><p class="muted">اختر الفترتين واضغط «قارن الفترتين» لعرض الفرق الفعلي بينهما.</p></div>

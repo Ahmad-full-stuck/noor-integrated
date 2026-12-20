@@ -467,12 +467,21 @@
           project_id: t.project_id || null, project_name: projectName(t.project_id),
           source: t.source || 'manual', done: !!t.done, carried: !!t.carried,
           host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_source: t.subs_source || '',
+          challenge: (db.challenges || []).find(function (c) {
+            return !c.archived_at && !c.done_at &&
+              (String(c.task_id || '') === String(t.id) ||
+               (t.source === 'project' && String(c.task_id || '') === String(t.src_id)));
+          }) || null,
           need: num(t.need, 1), done_count: num(t.done_count, 0),
           sort: t.sort || 0,
           subs: (t.subs || []).map(function (s) {
             return {
               id: s.id, title: s.title, desc: s.desc || '', done: !!s.done,
-              source: s.source || '', optional: !!s.optional, sort: s.sort || 0
+              source: s.source || '', optional: !!s.optional, sort: s.sort || 0,
+              locked: (t.subs_mode || 'sequence') === 'sequence' && !s.optional &&
+                (t.subs || []).some(function (prior) {
+                  return !prior.optional && (prior.sort || 0) < (s.sort || 0) && !prior.done;
+                })
             };
           })
         };
@@ -504,7 +513,7 @@
     var all = lines(v).concat(lines(opts.optional).map(function (s) { s.optional = true; return s; }));
     if (!all.length) return [];
     return all.map(function (s, i) {
-      var prev = (s.id && old.find(function (o) { return String(o.id) === String(s.id); })) || old[i] || {};
+      var prev = (s.id && old.find(function (o) { return String(o.id) === String(s.id); })) || old.find(function (o) { return String(o.title || '').trim() === s.title; }) || {};
       return {
         id: s.id || prev.id || uid(), title: s.title,
         desc: s.desc !== undefined ? String(s.desc || '') : (prev.desc || ''),
@@ -545,7 +554,17 @@
   function toggleTask(id, done) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    if (done && (t.subs || []).some(function (s) { return !s.optional && !s.done; })) {
+      throw new Error('أكمل جميع الخطوات الفرعية المطلوبة قبل إكمال المهمة الرئيسية');
+    }
+    if (done && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
+      throw new Error('أكمل عدد مرات التنفيذ المطلوب أولاً');
+    }
     t.done = done ? 1 : 0;
+    if (t.source === 'project' && t.src_id) {
+      var parentTask = find(db.project_tasks, t.src_id);
+      if (parentTask) parentTask.completed_at = done ? (parentTask.completed_at || now()) : null;
+    }
     if (t.source === 'barrier') setBarrierProgress(id, done);
     save(); return clone(t);
   }
@@ -562,6 +581,13 @@
     if (!t) throw new Error('المهمة غير موجودة');
     var subs = normalizeSubs(t.subs, t.subs);
     var hit = false;
+    var target = subs.find(function (s) { return String(s.id) === String(subId); });
+    if (target && done && (t.subs_mode || 'sequence') === 'sequence' && !target.optional) {
+      var blocked = subs.some(function (s) {
+        return !s.optional && (s.sort || 0) < (target.sort || 0) && !s.done;
+      });
+      if (blocked) throw new Error('أنجز الخطوة السابقة أولاً');
+    }
     subs.forEach(function (s) { if (String(s.id) === String(subId)) { s.done = done ? 1 : 0; hit = true; } });
     if (!hit) throw new Error('المهمة الفرعية غير موجودة');
     t.subs = subs; save(); return clone(t);
@@ -585,7 +611,7 @@
   function getProjects() {
     return active(db.projects).map(function (p) {
       return {
-        id: p.id, name: p.name, type: p.type || 'عام', goal_id: p.goal_id || null,
+        id: p.id, name: p.name, type: p.type || 'عام', goal_id: p.goal_id || null, start_date: p.start_date || '',
         goal_title: p.goal_id ? (find(db.goals, p.goal_id) || {}).title || '' : '',
         notes: p.notes || '', color: p.color || '#B85C38',
         author: p.author || '', rating: num(p.rating, 0), cover: p.cover || '',
@@ -627,7 +653,7 @@
       cover: String(b.cover || ''), file: String(b.file || ''), file_name: String(b.file_name || ''),
       video_url: String(b.video_url || ''), completed_at: null,
       study: [],
-      duration: num(b.duration, 0), flow: b.flow || 'sequence',
+      duration: num(b.duration, 0), start_date: String(b.start_date || todayStr()).slice(0, 10), flow: b.flow || 'sequence',
       library_ids: (b.library_ids || []).map(String),
       active: 1, sort: nextSort(db.projects), focused: !!b.focused, created_at: now(), archived_at: null
     };
@@ -636,7 +662,7 @@
   function updateProject(id, b) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
-    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused'].forEach(function (k) {
+    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused','start_date'].forEach(function (k) {
       if (b[k] !== undefined) p[k] = (k === 'goal_id' && b[k]) ? String(b[k]) : b[k];
     });
     if (b.duration !== undefined) p.duration = num(b.duration, 0);
@@ -778,7 +804,9 @@
       return {
         id: g.id, value_id: g.value_id || null, value_name: v ? v.name : '',
         title: g.title, why: g.why || '', measure: g.measure || '',
-        week: g.week || 1, duration: g.duration || 'weeks', weeks: g.weeks || 1,
+        start_date: g.start_date || '', end_date: g.end_date || '',
+        duration_days: Math.max(1, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1),
+        week: g.week || 1, duration: g.duration || 'days', weeks: g.weeks || 1,
         created_at: g.created_at,
         projects: active(db.projects).filter(function (p) { return p.goal_id === g.id; }).length,
         evals: db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); }).length,
@@ -793,7 +821,9 @@
     var g = {
       id: uid(), value_id: b.value_id ? String(b.value_id) : null, title: title,
       why: String(b.why || ''), measure: String(b.measure || ''),
-      week: num(b.week, 1), duration: b.duration || 'weeks', weeks: num(b.weeks, 1),
+      start_date: String(b.start_date || todayStr()).slice(0, 10),
+      end_date: String(b.end_date || addDays(b.start_date || todayStr(), Math.max(1, num(b.duration_days, num(b.weeks, 1) * 7)) - 1)).slice(0, 10),
+      week: num(b.week, 1), duration: b.duration || 'days', weeks: num(b.weeks, 1),
       created_at: now(), archived_at: null
     };
     db.goals.push(g); save(); return clone(g);
@@ -801,7 +831,10 @@
   function updateGoal(id, b) {
     var g = find(db.goals, id);
     if (!g) throw new Error('الهدف غير موجود');
-    ['title','why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
+    ['title','why','measure','duration','start_date','end_date'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
+    if (b.duration_days !== undefined && b.end_date === undefined) {
+      g.end_date = addDays(g.start_date || todayStr(), Math.max(1, num(b.duration_days, 1)) - 1);
+    }
     if (b.value_id !== undefined) g.value_id = b.value_id ? String(b.value_id) : null;
     if (b.week !== undefined) g.week = num(b.week, 1);
     if (b.weeks !== undefined) g.weeks = num(b.weeks, 1);
@@ -932,7 +965,11 @@
     return active(db.challenges).map(function (c) {
       var left = c.end ? dayDiff(todayStr(), c.end) : null;
       return {
-        id: c.id, title: c.title, task_title: c.task_title || '', days: num(c.days, 30),
+        id: c.id, title: c.title, task_id: c.task_id || null,
+        task_title: c.task_title || (function () {
+          var t = find(db.tasks, c.task_id) || find(db.project_tasks, c.task_id);
+          return t ? (t.title || t.name || '') : '';
+        })(), days: num(c.days, 30),
         start: c.start || '', end: c.end || '', left: left == null ? null : Math.max(0, left),
         done: !!c.done_at, done_at: c.done_at || null, created_at: c.created_at
       };
@@ -943,7 +980,7 @@
     if (!title) throw new Error('عنوان التحدي مطلوب');
     var days = Math.max(1, num(b.days, 30));
     var c = {
-      id: uid(), title: title, task_title: String(b.task_title || ''), days: days,
+      id: uid(), title: title, task_id: b.task_id ? String(b.task_id) : null, task_title: String(b.task_title || ''), days: days,
       start: b.start || todayStr(), end: b.end || addDays(b.start || todayStr(), days - 1),
       done_at: null, created_at: now(), archived_at: null
     };
@@ -954,6 +991,7 @@
     if (!c) throw new Error('التحدي غير موجود');
     if (b.title !== undefined) c.title = String(b.title || '').trim() || c.title;
     if (b.task_title !== undefined) c.task_title = String(b.task_title || '');
+    if (b.task_id !== undefined) c.task_id = b.task_id ? String(b.task_id) : null;
     if (b.days !== undefined) {
       c.days = Math.max(1, num(b.days, c.days));
       c.end = addDays(c.start || todayStr(), c.days - 1);

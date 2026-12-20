@@ -97,6 +97,10 @@ test('repeat-task progress accumulates one eligible-day execution across multipl
   const stats = store.stats().byProject.find(item => item.id === project.id);
   assert.equal(stats.done, 1);
   assert.equal(store.getProjects().find(item => item.id === project.id).tasks[0].done_count, 3);
+  const history = JSON.parse(store.exportData()).tasks.filter(item => item.source === 'project' && item.src_id === store.getProjects().find(item => item.id === project.id).tasks[0].id);
+  assert.equal(history.length, 3);
+  store.daily();
+  assert.equal(JSON.parse(store.exportData()).tasks.filter(item => item.source === 'project' && item.src_id === history[0].src_id).length, 3);
 });
 
 test('challenge badge is attached to the stable task identifier', async () => {

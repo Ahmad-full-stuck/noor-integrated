@@ -222,3 +222,23 @@ test('an empty project blocks the next project until it is explicitly completed'
   tasks = store.daily().tasks;
   assert.equal(tasks.some(item => item.project_id === second.id && item.source === 'project'), true);
 });
+
+
+test('journal ideas appear in the experience view by reference and archive the original record', async () => {
+  const store = await freshStore();
+  const entry = store.addJournal({
+    type: 'فكرة',
+    space: 'وعي ذاتي',
+    title: 'فكرة مرتبطة بالمعرفة',
+    body: 'هذا هو السجل الأصلي للفكرة'
+  });
+  const view = store.getExperiences().find(item => item.id === entry.id);
+  assert.ok(view);
+  assert.equal(view.record_source, 'journal');
+  assert.equal(view.body, entry.body);
+  const data = JSON.parse(store.exportData());
+  assert.equal(data.experiences.some(item => item.id === entry.id), false);
+  store.archiveExperience(entry.id);
+  assert.equal(store.getJournal('فكرة', 'وعي ذاتي').some(item => item.id === entry.id), false);
+  assert.equal(store.getArchive().some(item => item.id === entry.id && item.type === 'تدوينة'), true);
+});

@@ -509,6 +509,10 @@
               (String(c.task_id || '') === String(t.id) ||
                (t.source === 'project' && String(c.task_id || '') === String(t.src_id)));
           }) || null,
+          project_repeat: (t.source === 'project' && t.src_id && find(db.project_tasks, t.src_id)) ? {
+            required: Math.max(1, num(find(db.project_tasks, t.src_id).times, 1)),
+            done: projectTaskDone(t.src_id)
+          } : null,
           need: num(t.need, 1), done_count: num(t.done_count, 0),
           sort: t.sort || 0,
           subs: (t.subs || []).map(function (s) {

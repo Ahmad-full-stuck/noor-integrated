@@ -434,27 +434,32 @@
   function openGoal(id) {
     var g = id ? S.getGoals().find(function (x) { return String(x.id) === String(id); }) : null;
     var values = S.getValues();
+    var start = g ? g.start_date : S.todayStr();
+    var end = g ? g.end_date : S.addDays(start, 6);
     openModal(g ? 'تعديل الهدف' : 'هدف جديد',
       '<div class="field"><label>العنوان</label><input class="input" id="g-title" value="' + esc(g ? g.title : '') + '"></div>' +
       '<div class="field"><label>القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
         values.map(function (v) { return '<option value="' + v.id + '"' + (g && g.value_id === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
-      '<div class="field"><label>معيار الإنجاز</label><textarea class="input" id="g-measure" rows="2">' + esc(g ? g.measure : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>يبدأ في الأسبوع</label><input class="input" type="number" min="1" id="g-week" value="' + (g ? g.week : 1) + '"></div>' +
-      '<div class="field"><label>المدة (أسابيع)</label><input class="input" type="number" min="1" id="g-weeks" value="' + (g ? g.weeks : 1) + '"></div></div>' +
+      '<div class="field"><label>معيار قياس الإنجاز</label><textarea class="input" id="g-measure" rows="2">' + esc(g ? g.measure : '') + '</textarea></div>' +
+      '<div class="grid grid-2"><div class="field"><label>تاريخ البداية</label><input class="input" type="date" id="g-start" value="' + esc(start) + '"></div>' +
+      '<div class="field"><label>تاريخ النهاية</label><input class="input" type="date" id="g-end" value="' + esc(end) + '"></div></div>' +
+      '<p class="muted">يمكن أن يمتد الهدف لأي مدة، بما فيها عدة سنوات. يحدد النطاق الزمني مكانه ومدته في الجدول.</p>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoal(' + (g ? "'" + g.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveGoal(id) {
-    var title = $('#g-title').value.trim();
+    var title = $('#g-title').value.trim(), start = $('#g-start').value, end = $('#g-end').value;
     if (!title) return toast('اكتب عنوان الهدف', 'bad');
+    if (!start || !end || end < start) return toast('تحقق من تاريخ البداية والنهاية', 'bad');
+    var days = Math.max(1, Math.round((new Date(end + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / 86400000) + 1);
     var b = {
       title: title, value_id: $('#g-value').value || null, why: $('#g-why').value.trim(),
-      measure: $('#g-measure').value.trim(), week: $('#g-week').value, weeks: $('#g-weeks').value
+      measure: $('#g-measure').value.trim(), start_date: start, end_date: end, duration_days: days
     };
     tryFn(function () { if (id) S.updateGoal(id, b); else S.addGoal(b); closeModal(); renderVision(); });
   }
-  function archiveGoal(id) { confirmBox('أرشفة الهدف', 'ستُنقل كل بيانات الهدف إلى الأرشيف.', function () { tryFn(function () { S.archiveGoal(id); renderVision(); }); }); }
+    function archiveGoal(id) { confirmBox('أرشفة الهدف', 'ستُنقل كل بيانات الهدف إلى الأرشيف.', function () { tryFn(function () { S.archiveGoal(id); renderVision(); }); }); }
 
   function openHabit(id) {
     var h = id ? S.getHabits().find(function (x) { return String(x.id) === String(id); }) : null;
@@ -510,23 +515,28 @@
 
   function openChallenge(id) {
     var c = id ? S.getChallenges().find(function (x) { return String(x.id) === String(id); }) : null;
+    var tasks = S.daily().tasks;
     openModal(c ? 'تعديل التحدي' : 'تحدٍ جديد',
-      '<div class="field"><label>العنوان</label><input class="input" id="c-title" value="' + esc(c ? c.title : '') + '"></div>' +
-      '<div class="field"><label>المهمة المرتبطة (اختياري)</label><input class="input" id="c-task" value="' + esc(c ? c.task_title : '') + '"></div>' +
-      '<div class="field"><label>المدة بالأيام</label><input class="input" type="number" min="1" id="c-days" value="' + (c ? c.days : 30) + '"></div>' +
+      '<div class="field"><label>عنوان التحدي</label><input class="input" id="c-title" value="' + esc(c ? c.title : '') + '"></div>' +
+      '<div class="field"><label>المهمة التي ترتبط بها الشارة</label><select class="input" id="c-task"><option value="">بدون مهمة مرتبطة</option>' +
+        tasks.map(function (t) {
+          var stableId = t.source === 'project' && t.src_id ? t.src_id : t.id;
+          return '<option value="' + esc(stableId) + '"' + (c && String(c.task_id || '') === String(stableId) ? ' selected' : '') + '>' + esc(t.title) + '</option>';
+        }).join('') + '</select></div>' +
+      '<div class="field"><label>مدة التحدي بالأيام</label><input class="input" type="number" min="1" id="c-days" value="' + (c ? c.days : 30) + '"></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveChallenge(' + (c ? "'" + c.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveChallenge(id) {
     var title = $('#c-title').value.trim();
     if (!title) return toast('اكتب عنوان التحدي', 'bad');
-    var b = { title: title, task_title: $('#c-task').value.trim(), days: $('#c-days').value };
+    var b = { title: title, task_id: $('#c-task').value || null, days: $('#c-days').value };
     tryFn(function () {
       if (id) S.updateChallenge(id, b); else S.addChallenge(b);
       closeModal(); if (state.page === 'today') renderToday(); if (state.page === 'vision') renderVision();
     });
   }
-  function toggleChallenge(id, done) {
+    function toggleChallenge(id, done) {
     tryFn(function () {
       S.toggleChallenge(id, done);
       if (state.page === 'vision') renderVision(); else renderToday();
@@ -905,7 +915,8 @@
       '<div class="field"><label>الهدف</label><select class="input" id="p-goal"><option value="">بدون هدف</option>' +
         goals.map(function (g) { return '<option value="' + g.id + '"' + (p && p.goal_id === g.id ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="field"><label>ملاحظات المشروع نفسه</label><textarea class="input" id="p-notes" rows="3">' + esc(p ? p.notes : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div>' +
+      '<div class="grid grid-2"><div class="field"><label>تاريخ بداية المشروع</label><input class="input" type="date" id="p-start" value="' + esc(p ? (p.start_date || S.todayStr()) : S.todayStr()) + '"></div><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div></div>' +
+      '<div class="field"><label>طريقة ظهور مشاريع الهدف</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div>' +
       '<div class="field"><label>طريقة الظهور</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div></div>' +
       '<div class="field"><label>رابط المشروع (فيديو/كورس/مصدر)</label><input class="input" id="p-link" value="' + esc(p ? p.link : '') + '" placeholder="https://..."></div>' +
       '<div class="field"><label>المواد الدراسية (إن كان مشروع دراسة)</label><input class="input" id="p-subjects" value="' + esc(p ? p.subjects : '') + '" placeholder="الرياضيات، الفيزياء"></div>' +
@@ -923,7 +934,7 @@
     var b = {
       name: name, type: $('#p-type').value, goal_id: $('#p-goal').value || null,
       notes: $('#p-notes').value.trim(), color: $('#p-color').value,
-      duration: $('#p-duration').value, flow: $('#p-flow').value,
+      duration: $('#p-duration').value, start_date: $('#p-start').value, flow: $('#p-flow').value,
       link: $('#p-link').value.trim(), subjects: $('#p-subjects').value.trim(),
       summary: $('#p-summary').value.trim(),
       author: $('#p-author') ? $('#p-author').value.trim() : '',

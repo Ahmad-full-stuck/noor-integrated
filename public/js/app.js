@@ -527,22 +527,36 @@
 
   function openChallenge(id) {
     var c = id ? S.getChallenges().find(function (x) { return String(x.id) === String(id); }) : null;
-    var tasks = S.daily().tasks;
+    var options = {};
+    S.daily().tasks.forEach(function (t) {
+      var stableId = ['project', 'study', 'project_habit'].indexOf(t.source) >= 0 && t.src_id ? t.src_id : t.id;
+      options[String(stableId)] = { id: stableId, title: t.title };
+    });
+    S.getProjects().forEach(function (p) {
+      if (p.type === 'دراسة' || p.type === 'عادة') {
+        options[String(p.id)] = { id: p.id, title: p.name + (p.type === 'دراسة' ? ' — جلسة الدراسة' : ' — العادة المتكررة') };
+      }
+      (p.tasks || []).forEach(function (task) {
+        options[String(task.id)] = { id: task.id, title: p.name + ' — ' + task.title };
+      });
+    });
+    var taskOptions = Object.keys(options).map(function (key) { return options[key]; })
+      .sort(function (a, b) { return String(a.title).localeCompare(String(b.title), 'ar'); });
     openModal(c ? 'تعديل التحدي' : 'تحدٍ جديد',
       '<div class="field"><label>عنوان التحدي</label><input class="input" id="c-title" value="' + esc(c ? c.title : '') + '"></div>' +
-      '<div class="field"><label>المهمة التي ترتبط بها الشارة</label><select class="input" id="c-task"><option value="">بدون مهمة مرتبطة</option>' +
-        tasks.map(function (t) {
-          var stableId = t.source === 'project' && t.src_id ? t.src_id : t.id;
-          return '<option value="' + esc(stableId) + '"' + (c && String(c.task_id || '') === String(stableId) ? ' selected' : '') + '>' + esc(t.title) + '</option>';
-        }).join('') + '</select></div>' +
+      '<div class="field"><label>المهمة التي ترتبط بها الشارة</label><select class="input" id="c-task"><option value="">اختر المهمة المرتبطة</option>' +
+        taskOptions.map(function (t) {
+          return '<option value="' + esc(t.id) + '"' + (c && String(c.task_id || '') === String(t.id) ? ' selected' : '') + '>' + esc(t.title) + '</option>';
+        }).join('') + '</select><p class="muted">تبقى الشارة مرتبطة بنفس المهمة أو المشروع المتكرر، حتى عند توليد سجل يوم جديد.</p></div>' +
       '<div class="field"><label>مدة التحدي بالأيام</label><input class="input" type="number" min="1" id="c-days" value="' + (c ? c.days : 30) + '"></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveChallenge(' + (c ? "'" + c.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveChallenge(id) {
-    var title = $('#c-title').value.trim();
+    var title = $('#c-title').value.trim(), taskId = $('#c-task').value;
     if (!title) return toast('اكتب عنوان التحدي', 'bad');
-    var b = { title: title, task_id: $('#c-task').value || null, days: $('#c-days').value };
+    if (!taskId) return toast('حدد المهمة المرتبطة بالتحدي', 'bad');
+    var b = { title: title, task_id: taskId, days: $('#c-days').value };
     tryFn(function () {
       if (id) S.updateChallenge(id, b); else S.addChallenge(b);
       closeModal(); if (state.page === 'today') renderToday(); if (state.page === 'vision') renderVision();

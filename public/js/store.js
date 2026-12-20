@@ -96,6 +96,7 @@
 
   function backfill() {
     var f = fresh();
+    var hadSavedPlanStart = !!(db.settings && db.settings.plan_start);
     Object.keys(f).forEach(function (k) { if (db[k] === undefined) db[k] = f[k]; });
     Object.keys(DEFAULTS).forEach(function (k) { if (db.settings[k] === undefined) db.settings[k] = DEFAULTS[k]; });
     db.projects.forEach(function (p) {
@@ -107,7 +108,7 @@
       .concat(db.journal.map(function (j) { return j.date; }))
       .concat(db.captures.map(function (c) { return c.date; }))
       .filter(function (d) { return String(d || '').length === 10; }).sort();
-    if (!db.settings.plan_start) db.settings.plan_start = legacyDates[0] || todayStr();
+    if (!hadSavedPlanStart) db.settings.plan_start = legacyDates[0] || todayStr();
     db.goals.forEach(function (g) {
       if (!g.start_date) g.start_date = addDays(db.settings.plan_start, (Math.max(1, num(g.week, 1)) - 1) * 7);
       if (!g.end_date) g.end_date = addDays(g.start_date, Math.max(1, num(g.weeks, 1)) * 7 - 1);
@@ -465,7 +466,7 @@
         return {
           id: t.id, date: t.date, title: t.title, desc: t.desc || '',
           project_id: t.project_id || null, project_name: projectName(t.project_id),
-          source: t.source || 'manual', done: !!t.done, carried: !!t.carried,
+          source: t.source || 'manual', src_id: t.src_id || null, done: !!t.done, carried: !!t.carried,
           host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_source: t.subs_source || '',
           challenge: (db.challenges || []).find(function (c) {
             return !c.archived_at && !c.done_at &&
@@ -1143,7 +1144,7 @@
     var c = { id: uid(), date: todayStr(), text: t, converted: 0, converted_to: '', created_at: now() };
     db.captures.push(c); save(); return clone(c);
   }
-  function getCaptures() { return clone(active(db.captures).slice().reverse().slice(0, 30));
+  function getCaptures() { return clone(active(db.captures).slice().reverse().slice(0, 30)); }
   function convertCapture(id, destination) {
     var c = find(db.captures, id);
     if (!c) throw new Error('الالتقاط غير موجود');

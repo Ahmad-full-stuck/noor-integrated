@@ -366,7 +366,9 @@
 
     if (!isRest) {
       db.tasks.forEach(function (t) {
-        if (t.date < today && !t.done && !t.archived_at &&
+        var projectTask = (t.source || 'manual') === 'project' ? find(db.project_tasks, t.src_id) : null;
+        var allowedProjectDay = !projectTask || daysIn(projectTask.days).indexOf(wd) >= 0;
+        if (t.date < today && !t.done && !t.archived_at && allowedProjectDay &&
             ['barrier', 'journal', 'study', 'project_habit'].indexOf(t.source || 'manual') < 0) {
           t.date = today; t.carried = 1; carried++;
         }

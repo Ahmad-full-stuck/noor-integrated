@@ -190,6 +190,9 @@ test('habit projects generate only on configured weekdays and stop after their d
   assert.equal(store.daily().tasks.some(item => item.source === 'project_habit' && item.project_id === habit.id), false);
   store.updateProject(habit.id, { days: '0,1,2,3,4,5,6' });
   assert.equal(store.daily().tasks.some(item => item.source === 'project_habit' && item.project_id === habit.id), true);
+  const challenge = store.addChallenge({ title: 'تحدي العادة', task_id: habit.id, days: 3 });
+  const linkedHabitTask = store.daily().tasks.find(item => item.source === 'project_habit' && item.project_id === habit.id);
+  assert.equal(linkedHabitTask.challenge.id, challenge.id);
 
   const completedHabit = store.addProject({
     name: 'عادة انتهت مدتها',

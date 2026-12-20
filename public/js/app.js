@@ -1045,7 +1045,7 @@
 
   /* ================= المؤقت ================= */
   /* ================= المؤقت — بطاقة الفهرس: تبويبات + قرص حلقي + أزرار داكنة ================= */
-  var TIMER_TABS = [['pomodoro', 'بومودورو'], ['countdown', 'عد تنازلي'], ['alarm', 'منبه']];
+  var TIMER_TABS = [['pomodoro', 'بومودورو'], ['ninety', 'جلسة 90 دقيقة'], ['countdown', 'عد تنازلي'], ['alarm', 'منبه']];
   var TIMER_MODE_AR = {
     pomodoro: 'بومودورو', ninety: 'جلسة 90 دقيقة', countdown: 'عد تنازلي', alarm: 'منبه',
     short: 'استراحة قصيرة', long: 'استراحة طويلة'
@@ -1066,6 +1066,27 @@
       ? (project.study.find(function (x) { return String(x.id) === String(t.subjectId); }) || project.study[0]) : null;
     var dayTasks = S.daily().tasks.filter(function (x) { return !t.projectId || String(x.project_id) === String(t.projectId); });
     var todaySessions = S.getSessions(80).filter(function (x) { return x.date === S.todayStr(); });
+    var studyWorkspace = '';
+    if (subject) {
+      var subjectTasks = subject.tasks || [];
+      var subjectSources = subject.library || [];
+      studyWorkspace = '<div class="card timer-study-workspace"><div class="card-head"><h3 class="card-title">مادة الدراسة: ' + esc(subject.name) + '</h3><span class="count">' + subjectTasks.filter(function (x) { return x.done; }).length + ' / ' + subjectTasks.length + ' مهمة</span></div>' +
+        '<div class="card-body"><div class="timer-study-columns"><section><h4>مهام المادة</h4>' +
+        (subjectTasks.length ? subjectTasks.map(function (task) {
+          return '<div class="timer-study-task"><button class="task-check" ' + (task.done ? 'aria-label="منجزة"' : '') + ' onclick="NoorApp.toggleStudyTask(\'' + project.id + '\',\'' + subject.id + '\',\'' + task.id + '\')">' + (task.done ? '✓' : '') + '</button><span class="' + (task.done ? 'done' : '') + '">' + esc(task.title) + '</span></div>';
+        }).join('') : '<p class="muted">لا توجد مهام داخل هذه المادة.</p>') +
+        '</section><section><h4>مصادر المادة</h4>' +
+        (subjectSources.length ? subjectSources.map(function (source) {
+          return '<div class="timer-study-source"><span>' + esc(source.title) + ' <small>' + esc(source.kind || '') + '</small></span>' +
+            (source.link ? '<button class="btn btn-sm btn-ghost" onclick="NoorApp.openTimerResource(\'' + encodeURIComponent(source.link) + '\',\'' + encodeURIComponent(source.title) + '\')">فتح داخل المؤقت</button>' : '<span class="muted">لا يوجد رابط</span>') + '</div>';
+        }).join('') : '<p class="muted">اربط مصادر من المكتبة بهذه المادة لتظهر هنا.</p>') +
+        '</section></div></div></div>';
+    } else if (project && project.library && project.library.length) {
+      studyWorkspace = '<div class="card timer-study-workspace"><div class="card-head"><h3 class="card-title">مصادر المشروع</h3><span class="count">' + project.library.length + ' مصدر</span></div><div class="card-body">' +
+        project.library.map(function (source) { return '<div class="timer-study-source"><span>' + esc(source.title) + ' <small>' + esc(source.kind || '') + '</small></span>' +
+          (source.link ? '<button class="btn btn-sm btn-ghost" onclick="NoorApp.openTimerResource(\'' + encodeURIComponent(source.link) + '\',\'' + encodeURIComponent(source.title) + '\')">فتح داخل المؤقت</button>' : '<span class="muted">لا يوجد رابط</span>') + '</div>'; }).join('') +
+        '</div></div>';
+    }
     var startLabel = t.running ? 'إيقاف مؤقت' : ((t.left > 0 && t.left < t.total) ? 'متابعة' : (t.mode === 'alarm' ? 'تفعيل المنبه' : 'ابدأ'));
     var cycles = [1, 2, 3, 4];
     $('#content').innerHTML = `
@@ -1079,8 +1100,8 @@
             </div>
             <div class="timer-stage mode-${stageMode}${t.running ? ' running' : ''}" id="timer-stage">
               <svg viewBox="0 0 100 100" aria-hidden="true">
-                <circle class="ring-bg" cx="50" cy="50" r="44"></circle>
-                <circle class="ring-fill" id="timer-ring" cx="50" cy="50" r="44"></circle>
+                <circle class="ring-bg" cx="50" cy="50" r="41.5"></circle>
+                <circle class="ring-fill" id="timer-ring" cx="50" cy="50" r="41.5"></circle>
               </svg>
               <div class="timer-display" id="timer-display">${clock(t.left)}</div>
             </div>
@@ -1136,10 +1157,22 @@
               }).join('')}</div>` : '<div class="empty-box"><strong>لا مهام لهذا المشروع اليوم</strong><p>أضف مهمة أو اختر مشروعاً آخر.</p></div>'}
             </div>
           </div>
+          ${studyWorkspace}
         </div>
       </div>`;
     startTimerTicking();
     updateTimerRing();
+  }
+  function openTimerResource(encodedUrl, encodedTitle) {
+    var url = '', title = '';
+    try { url = decodeURIComponent(encodedUrl || ''); title = decodeURIComponent(encodedTitle || 'المصدر'); }
+    catch (e) { return toast('تعذر قراءة رابط المصدر', 'bad'); }
+    if (!/^https?:\/\//i.test(url)) return toast('رابط المصدر غير صالح', 'bad');
+    var mediaUrl = url;
+    var yt = libYtId(url);
+    if (yt) mediaUrl = 'https://www.youtube.com/embed/' + yt + '?rel=0';
+    openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + esc(mediaUrl) + '" title="' + esc(title) + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+      '<p class="muted">إذا منع الموقع العرض داخل نور، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + esc(url) + '" target="_blank" rel="noopener">فتح المصدر خارج نور</a>');
   }
   function timerPrimary() {
     var t = state.timer;
@@ -1160,7 +1193,7 @@
     var stage = $('#timer-stage'), ring = $('#timer-ring'), t = state.timer;
     if (!stage || !ring || !t.total) return;
     var remain = Math.max(0, Math.min(1, t.left / t.total));
-    var circumference = 2 * Math.PI * 44;
+    var circumference = 2 * Math.PI * 41.5;
     ring.style.strokeDasharray = circumference.toFixed(1);
     ring.style.strokeDashoffset = (circumference * (1 - remain)).toFixed(1);
     var modeClass = t.mode === 'short' ? 'short_break' : t.mode === 'long' ? 'long_break' : t.mode;
@@ -2097,7 +2130,7 @@
     timerStart: timerStart, timerPause: timerPause, timerReset: timerReset, timerMode: timerMode,
     timerStop: timerStop, timerPrimary: timerPrimary, timerSetMinutes: timerSetMinutes,
     timerProjectChanged: timerProjectChanged, timerTaskChanged: timerTaskChanged,
-    timerSubjectChanged: timerSubjectChanged,
+    timerSubjectChanged: timerSubjectChanged, openTimerResource: openTimerResource,
     openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire,
     openJournal: openJournal, saveJournal: saveJournal, filterJournal: filterJournal,
     deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, convertCapture: convertCapture,

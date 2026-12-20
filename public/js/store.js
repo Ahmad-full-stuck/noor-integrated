@@ -1036,12 +1036,12 @@
   /* ===== التدوين والمعرفة ===== */
   function getJournal(type, space) {
     var out = db.journal.filter(function (x) {
-      return (!type || x.type === type) && (!space || x.space === space);
+      return !x.archived_at && (!type || x.type === type) && (!space || x.space === space);
     }).map(function (x) {
       var c = clone(x); c.source = 'journal'; c.source_id = c.id; return c;
     });
     if ((!type || type === 'التقاط') && (!space || space === 'وعي ذاتي')) {
-      db.captures.forEach(function (c) {
+      active(db.captures).forEach(function (c) {
         out.push({
           id: 'cap-' + c.id, date: c.date, type: 'التقاط', title: 'التقاط سريع',
           body: c.text, mood: '', created_at: c.created_at, source: 'capture', source_id: c.id
@@ -1062,18 +1062,28 @@
     };
     db.journal.push(j); save(); return clone(j);
   }
-  function deleteJournal(id) {
+  function archiveJournal(id) {
     var key = String(id);
     if (key.indexOf('cap-') === 0) {
-      var cid = key.slice(4);
-      db.captures = db.captures.filter(function (x) { return String(x.id) !== cid; });
+      var capture = find(db.captures, key.slice(4));
+      if (capture) capture.archived_at = now();
+    } else {
+      var entry = find(db.journal, key);
+      if (!entry) throw new Error('التدوينة غير موجودة');
+      entry.archived_at = now();
     }
-    db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
+    save();
+  }
+  function deleteJournal(id) {
+    var key = String(id);
+    if (key.indexOf('cap-') === 0) db.captures = db.captures.filter(function (x) { return String(x.id) !== key.slice(4); });
+    else db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
     save();
   }
 
   /* ===== المكتبة ===== */
-  function getLibrary() { return clone(db.library); }
+  function getLibrary() { return clone(active(db.library)); }
+  function archiveLibrary(id) { var l = find(db.library, id); if (!l) throw new Error('المصدر غير موجود'); l.archived_at = now(); save(); }
   function addLibrary(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('العنوان مطلوب');
@@ -1133,7 +1143,7 @@
     var c = { id: uid(), date: todayStr(), text: t, converted: 0, converted_to: '', created_at: now() };
     db.captures.push(c); save(); return clone(c);
   }
-  function getCaptures() { return clone(db.captures.slice().reverse().slice(0, 30)); }
+  function getCaptures() { return clone(active(db.captures).slice().reverse().slice(0, 30));
   function convertCapture(id, destination) {
     var c = find(db.captures, id);
     if (!c) throw new Error('الالتقاط غير موجود');
@@ -1145,8 +1155,10 @@
     else if (destination === 'مشروع') addProject({ name: first, type: 'عام', notes: c.text });
     else if (destination === 'معلومة') addLibrary({ title: first, kind: 'مرجع', notes: c.text });
     else throw new Error('جهة التحويل غير معروفة');
-    c.converted = 1; c.converted_to = destination; save();
-    return clone(c);
+    /* التحويل نقل للسجل إلى نوعه النهائي؛ لا نترك نسخة ثانية داخل صندوق الالتقاط. */
+    db.captures = db.captures.filter(function (item) { return String(item.id) !== String(c.id); });
+    save();
+    return { id: c.id, converted: 1, converted_to: destination };
   }
 
   /* ===== الإحصائيات ===== */
@@ -1281,16 +1293,33 @@
   /* ===== الأرشيف/التصدير/الاستيراد ===== */
   function getArchive() {
     var out = [];
-    db.tasks.filter(function (t) { return t.archived_at; }).forEach(function (t) { out.push({ type: 'مهمة', title: t.title, date: t.archived_at }); });
-    db.projects.filter(function (p) { return p.archived_at; }).forEach(function (p) { out.push({ type: 'مشروع', title: p.name, date: p.archived_at }); });
-    db.goals.filter(function (g) { return g.archived_at; }).forEach(function (g) { out.push({ type: 'هدف', title: g.title, date: g.archived_at }); });
-    db.values.filter(function (v) { return v.archived_at; }).forEach(function (v) { out.push({ type: 'قيمة', title: v.name, date: v.archived_at }); });
-    db.habits.filter(function (h) { return h.archived_at; }).forEach(function (h) { out.push({ type: 'عادة', title: h.title, date: h.archived_at || '' }); });
-    db.desires.filter(function (d) { return d.archived_at; }).forEach(function (d) { out.push({ type: 'رغبة', title: d.text, date: d.archived_at }); });
-    db.challenges.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ type: 'تحدٍ', title: x.title, date: x.archived_at }); });
-    db.experiences.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ type: 'تجربة', title: x.title, date: x.archived_at }); });
-    db.rest_tasks.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ type: 'مهمة عطلة', title: x.title, date: x.archived_at }); });
+    db.tasks.filter(function (t) { return t.archived_at; }).forEach(function (t) { out.push({ id: t.id, type: 'مهمة', title: t.title, date: t.archived_at }); });
+    db.project_tasks.filter(function (t) { return t.archived_at; }).forEach(function (t) { out.push({ id: t.id, type: 'مهمة مشروع', title: t.title, date: t.archived_at }); });
+    db.journal.filter(function (j) { return j.archived_at; }).forEach(function (j) { out.push({ id: j.id, type: 'تدوينة', title: j.title || j.type, date: j.archived_at }); });
+    db.library.filter(function (l) { return l.archived_at; }).forEach(function (l) { out.push({ id: l.id, type: 'مصدر', title: l.title, date: l.archived_at }); });
+    db.captures.filter(function (c) { return c.archived_at; }).forEach(function (c) { out.push({ id: c.id, type: 'التقاط', title: String(c.text || '').slice(0, 100), date: c.archived_at }); });
+    db.projects.filter(function (p) { return p.archived_at; }).forEach(function (p) { out.push({ id: p.id, type: 'مشروع', title: p.name, date: p.archived_at }); });
+    db.goals.filter(function (g) { return g.archived_at; }).forEach(function (g) { out.push({ id: g.id, type: 'هدف', title: g.title, date: g.archived_at }); });
+    db.values.filter(function (v) { return v.archived_at; }).forEach(function (v) { out.push({ id: v.id, type: 'قيمة', title: v.name, date: v.archived_at }); });
+    db.habits.filter(function (h) { return h.archived_at; }).forEach(function (h) { out.push({ id: h.id, type: 'عادة', title: h.title, date: h.archived_at || '' }); });
+    db.desires.filter(function (d) { return d.archived_at; }).forEach(function (d) { out.push({ id: d.id, type: 'رغبة', title: d.text, date: d.archived_at }); });
+    db.challenges.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ id: x.id, type: 'تحدٍ', title: x.title, date: x.archived_at }); });
+    db.experiences.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ id: x.id, type: 'تجربة', title: x.title, date: x.archived_at }); });
+    db.rest_tasks.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ id: x.id, type: 'مهمة عطلة', title: x.title, date: x.archived_at }); });
     return out.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+  }
+  function restoreArchived(type, id) {
+    var tables = {
+      'مهمة': db.tasks, 'مهمة مشروع': db.project_tasks, 'مشروع': db.projects,
+      'هدف': db.goals, 'قيمة': db.values, 'عادة': db.habits, 'رغبة': db.desires,
+      'تحدٍ': db.challenges, 'تجربة': db.experiences, 'مهمة عطلة': db.rest_tasks,
+      'تدوينة': db.journal, 'مصدر': db.library, 'التقاط': db.captures
+    };
+    var item = find(tables[type] || [], id);
+    if (!item) throw new Error('العنصر المؤرشف غير موجود');
+    item.archived_at = null;
+    save();
+    return clone(item);
   }
   function exportData() { return JSON.stringify(db, null, 2); }
   function importData(json) {
@@ -1327,12 +1356,12 @@
     toggleChallenge: toggleChallenge, archiveChallenge: archiveChallenge,
     getExperiences: getExperiences, addExperience: addExperience, archiveExperience: archiveExperience,
     getRestTasks: getRestTasks, addRestTask: addRestTask, archiveRestTask: archiveRestTask,
-    getJournal: getJournal, addJournal: addJournal, deleteJournal: deleteJournal,
-    getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, deleteLibrary: deleteLibrary,
+    getJournal: getJournal, addJournal: addJournal, archiveJournal: archiveJournal, deleteJournal: deleteJournal,
+    getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, archiveLibrary: archiveLibrary, deleteLibrary: deleteLibrary,
     addCapture: addCapture, getCaptures: getCaptures, convertCapture: convertCapture,
     stats: stats, getSnapshots: getSnapshots, planDay: planDay,
     comparison: comparison, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
-    getArchive: getArchive,
+    getArchive: getArchive, restoreArchived: restoreArchived,
     exportData: exportData, importData: importData, resetAll: resetAll,
     ready: ready,
     whenReady: function (cb) { ready.then(cb, cb); },

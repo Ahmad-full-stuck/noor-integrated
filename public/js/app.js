@@ -1321,6 +1321,22 @@
   function cardHead(icon, title, sub, chip) {
     return '<div class="card-head"><div class="pcard-top"><span class="item-ic">' + icon + '</span><div class="item-body"><h3 class="item-title">' + title + '</h3>' + (sub ? '<div class="item-sub">' + sub + '</div>' : '') + '</div></div>' + (chip ? '<span class="chip chip-gray">' + chip + '</span>' : '') + '</div>';
   }
+  function compareCustomStats() {
+    var fromA = $('#compare-a-from').value, toA = $('#compare-a-to').value;
+    var fromB = $('#compare-b-from').value, toB = $('#compare-b-to').value;
+    tryFn(function () {
+      var result = S.compareRanges(fromA, toA, fromB, toB);
+      var a = result.a, b = result.b;
+      var delta = a.pct - b.pct;
+      var minutesDelta = a.minutes - b.minutes;
+      $('#customCompareResult').innerHTML =
+        '<div class="custom-compare-grid">' +
+          '<div><span class="muted">الفترة الأولى</span><strong>' + esc(a.from) + ' — ' + esc(a.to) + '</strong><b>' + a.pct + '%</b><span>' + a.done + ' / ' + a.total + ' مهام · ' + a.minutes + ' دقيقة · ' + a.sessions + ' جلسة</span></div>' +
+          '<div><span class="muted">الفترة الثانية</span><strong>' + esc(b.from) + ' — ' + esc(b.to) + '</strong><b>' + b.pct + '%</b><span>' + b.done + ' / ' + b.total + ' مهام · ' + b.minutes + ' دقيقة · ' + b.sessions + ' جلسة</span></div>' +
+        '</div><div class="custom-compare-delta">فرق الإنجاز: ' + (delta > 0 ? '+' : '') + delta + ' نقطة مئوية · فرق وقت التركيز: ' +
+        (minutesDelta > 0 ? '+' : '') + minutesDelta + ' دقيقة</div>';
+    });
+  }
   function renderStats() {
     var st = S.stats(), s = S.getSettings(), max = Math.max(1, st.weekMinutes, st.weeklyTarget);
     var dailyTarget = Math.max(1, Math.round(st.weeklyTarget / 7));
@@ -1347,12 +1363,16 @@
       '<tr><td>تجارب موثقة</td><td>' + st.learning.experiences + '</td></tr>' +
       '<tr><td>ملخصات مشاريع</td><td>' + st.learning.summaries + '</td></tr>' +
       '<tr><td>أفكار ومعرفة</td><td>' + (st.learning.ideas + st.learning.knowledge) + '</td></tr>';
-    var snapshots = S.getSnapshots().slice(0, 8).map(function (x) {
+    var snapshots = S.getSnapshots().map(function (x) {
       return '<tr><td>' + esc(x.date) + '</td><td>' + x.stats.done + ' / ' + x.stats.total + '</td>' +
         '<td>' + x.stats.pct + '%</td><td>' + x.stats.minutes + ' د</td></tr>';
     }).join('') || '<tr><td colspan="4" class="muted">لا توجد لقطات تاريخية بعد. تُحفظ تلقائياً عند فتح الإحصائيات.</td></tr>';
     var weekPct = Math.min(100, Math.round(st.weekMinutes / Math.max(1, st.weeklyTarget) * 100));
     var dayPct = Math.max(0, Math.min(100, Number(st.today.pct) || 0));
+    var compareEndA = S.todayStr();
+    var compareStartA = S.weekStart(compareEndA);
+    var compareStartB = S.addDays(compareStartA, -7);
+    var compareEndB = S.addDays(compareEndA, -7);
 
     $('#content').innerHTML = `
       <div class="page-head">
@@ -1404,12 +1424,25 @@
       </div>
 
       <div class="card">
-        ${cardHead('🎯', 'إحصائيات الأهداف', 'مدة كل هدف وتقييماته وتغيره', '')}
+        \${cardHead('🗓', 'مقارنة فترتين مخصصتين', 'حدد تاريخ بداية ونهاية لكل فترة وقارن الإنجاز والوقت', '')}
+        <div class="card-body">
+          <div class="grid grid-2 custom-compare-fields">
+            <div class="field"><label>بداية الفترة الأولى</label><input class="input" type="date" id="compare-a-from" value="\${compareStartA}"></div>
+            <div class="field"><label>نهاية الفترة الأولى</label><input class="input" type="date" id="compare-a-to" value="\${compareEndA}"></div>
+            <div class="field"><label>بداية الفترة الثانية</label><input class="input" type="date" id="compare-b-from" value="\${compareStartB}"></div>
+            <div class="field"><label>نهاية الفترة الثانية</label><input class="input" type="date" id="compare-b-to" value="\${compareEndB}"></div>
+          </div>
+          <div class="meta-line"><button class="btn" onclick="NoorApp.compareCustomStats()">قارن الفترتين</button></div>
+          <div id="customCompareResult" class="custom-compare-result" aria-live="polite"><p class="muted">اختر الفترتين واضغط «قارن الفترتين» لعرض الفرق الفعلي بينهما.</p></div>
+        </div>
+      </div>
+
+      <div class="card">\n        ${cardHead('🎯', 'إحصائيات الأهداف', 'مدد الأهداف وتقييماتها وتغيرها', '')}
         <div class="card-body">
           <table>
             <tr><th>الهدف</th><th>المدة</th><th>التقييمات</th><th>التغير</th></tr>
             ${st.goals.map(function (g) {
-              return '<tr><td>' + esc(g.title) + '</td><td>' + g.weeks + ' أسبوع من ' + g.start_week + '</td><td>' + g.evals + '</td>' +
+              return '<tr><td>' + esc(g.title) + '</td><td>' + esc(g.start_date) + ' — ' + esc(g.end_date) + ' (' + g.duration_days + ' يوم)</td><td>' + g.evals + '</td>' +
                 '<td>' + (g.delta == null ? '—' : (g.delta >= 0 ? '+' : '') + g.delta + '%') + '</td></tr>';
             }).join('') || '<tr><td colspan="4" class="muted">لا توجد أهداف بعد.</td></tr>'}
           </table>
@@ -1420,7 +1453,7 @@
         ${cardHead('📁', 'إحصائيات المشاريع والوقت', 'المهام المنجزة ودقائق التركيز لكل مشروع', '')}
         <div class="card-body">
           <table>
-            <tr><th>المشروع</th><th>النوع</th><th>المهام المنجزة</th><th>الوقت</th></tr>
+            <tr><th>المشروع</th><th>النوع</th><th>المهام (ومنها الدراسة)</th><th>الوقت الفعلي</th></tr>
             ${st.byProject.map(function (p) {
               return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.type) + '</td><td>' + p.done + ' / ' + p.tasks + '</td><td>' + p.minutes + ' د</td></tr>';
             }).join('') || '<tr><td colspan="4" class="muted">لا توجد مشاريع بعد.</td></tr>'}
@@ -2131,7 +2164,7 @@
     timerStop: timerStop, timerPrimary: timerPrimary, timerSetMinutes: timerSetMinutes,
     timerProjectChanged: timerProjectChanged, timerTaskChanged: timerTaskChanged,
     timerSubjectChanged: timerSubjectChanged, openTimerResource: openTimerResource,
-    openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire,
+    openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire, compareCustomStats: compareCustomStats,
     openJournal: openJournal, saveJournal: saveJournal, filterJournal: filterJournal,
     deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, convertCapture: convertCapture,
     filterJournalSpace: filterJournalSpace,

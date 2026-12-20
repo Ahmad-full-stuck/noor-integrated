@@ -1179,8 +1179,9 @@
   function getSnapshots() { return clone(db.snapshots.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })); }
   function saveSnapshot() {
     var t = todayStr();
-    if (db.snapshots.some(function (s) { return s.date === t; })) return;
-    db.snapshots.push({ id: uid(), date: t, stats: dayCompletion(t), created_at: now() });
+    var current = db.snapshots.find(function (s) { return s.date === t; });
+    if (current) current.stats = dayCompletion(t);
+    else db.snapshots.push({ id: uid(), date: t, stats: dayCompletion(t), created_at: now() });
     save();
   }
   function planDay() {
@@ -1198,6 +1199,16 @@
       pct: total ? Math.round(done / total * 100) : 0,
       minutes: sessions.reduce(function (m, s) { return m + num(s.minutes, 0); }, 0),
       sessions: sessions.length
+    };
+  }
+  function compareRanges(fromA, toA, fromB, toB) {
+    [fromA, toA, fromB, toB].forEach(function (d) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) throw new Error('حدد تواريخ صحيحة للفترتين');
+    });
+    if (fromA > toA || fromB > toB) throw new Error('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية');
+    return {
+      a: periodStats(fromA, toA),
+      b: periodStats(fromB, toB)
     };
   }
   function comparison() {
@@ -1241,7 +1252,7 @@
   }
   function learningStats() {
     var counts = {};
-    db.library.forEach(function (l) { counts[l.kind || 'مرجع'] = (counts[l.kind || 'مرجع'] || 0) + 1; });
+    active(db.library).forEach(function (l) { counts[l.kind || 'مرجع'] = (counts[l.kind || 'مرجع'] || 0) + 1; });
     return {
       library: counts,
       experiences: active(db.experiences).length,
@@ -1360,7 +1371,7 @@
     getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, archiveLibrary: archiveLibrary, deleteLibrary: deleteLibrary,
     addCapture: addCapture, getCaptures: getCaptures, convertCapture: convertCapture,
     stats: stats, getSnapshots: getSnapshots, planDay: planDay,
-    comparison: comparison, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
+    comparison: comparison, compareRanges: compareRanges, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
     getArchive: getArchive, restoreArchived: restoreArchived,
     exportData: exportData, importData: importData, resetAll: resetAll,
     ready: ready,

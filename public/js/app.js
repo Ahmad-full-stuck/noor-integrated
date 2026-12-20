@@ -196,7 +196,7 @@
               (t.source === 'project_habit' ? '<span class="chip chip-rest">عادة متكررة</span>' : '') +
               (t.challenge ? '<span class="chip chip-challenge">تحدٍ: ' + esc(t.challenge.title) + '</span>' : '') +
               (t.subs_mode === 'sequence' && t.subs.length > 1 ? '<span class="chip">خطوات متسلسلة</span>' : '') +
-              (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '') +
+              (t.project_repeat && t.project_repeat.required > 1 ? '<span class="chip chip-auto">تكرار: ' + t.project_repeat.done + ' / ' + t.project_repeat.required + '</span>' : (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '')) +
             '</div>' +
             (t.subs && t.subs.length ? '<div class="subtasks">' + t.subs.map(function (s) {
               return '<div class="subtask-line ' + (s.done ? 'done' : '') + (s.locked ? ' locked' : '') + '">' +
@@ -752,7 +752,7 @@
             <button class="pt-check${t.completed_at ? ' done' : ''}" onclick="NoorApp.toggleProjectTask('${t.id}','${p.id}')" title="${t.completed_at ? 'إلغاء علامة الإنجاز' : 'وضع علامة صح — منجزة'}" aria-label="${t.completed_at ? 'إلغاء إنجاز المهمة' : 'إنجاز المهمة'}">${t.completed_at ? '✓' : ''}</button>
             <span class="item-type">${String(idx + 1)}</span>
             <span class="item-title">${esc(t.title)}</span>
-            <span class="item-meta">${t.completed_at ? 'منجزة' : 'بالتسلسل'}${t.desc ? ' · ' + esc(t.desc) : ''}</span>
+            <span class="item-meta">${t.completed_at ? 'منجزة' : 'بالتسلسل'}${t.times > 1 ? ' · تكرار ' + t.done_count + ' / ' + t.times : ''}${t.desc ? ' · ' + esc(t.desc) : ''}</span>
             <div class="item-actions">
               <button class="icon-btn" onclick="NoorApp.openProjectTask('${p.id}','${t.id}')" title="تعديل">✎</button>
               <button class="icon-btn danger" onclick="NoorApp.archiveProjectTaskFromModal('${t.id}','${p.id}')" title="أرشفة">✕</button>

@@ -293,3 +293,54 @@ test('secure-vault v2 snapshots migrate into the integrated schema and retain th
   assert.equal(after.journal.filter(x => x.body === 'شعور محفوظ').length, 1);
   assert.ok(after.legacy_import_v1);
 });
+
+
+test('project subtasks retain nested structure, ordering, required gates, and reversible repeat progress', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع الخطوات المتدرجة' });
+  const definition = store.addProjectTask(project.id, {
+    title: 'تنفيذ المهمة المتدرجة',
+    days: '0,1,2,3,4,5,6',
+    times: 2,
+    subtasks_mode: 'sequence',
+    subtasks_required: true,
+    subtasks: [{
+      id: 'root-a', title: 'الخطوة الرئيسية الأولى', required: true, children_mode: 'sequence',
+      children: [
+        { id: 'child-a', title: 'الخطوة الداخلية الأولى', required: true, children: [
+          { id: 'deep-a', title: 'التفصيل المتداخل الأول', required: true },
+          { id: 'deep-b', title: 'التفصيل المتداخل الثاني', required: true }
+        ] },
+        { id: 'child-b', title: 'الخطوة الداخلية الثانية', required: true }
+      ]
+    }]
+  });
+
+  let daily = store.daily();
+  let occurrence = daily.tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  assert.ok(occurrence, 'the project task should be scheduled for today');
+  assert.throws(() => store.toggleTask(occurrence.id, true), /الخطوات الفرعية المطلوبة/);
+  assert.throws(() => store.toggleSubtask(occurrence.id, 'deep-b', true), /الخطوة السابقة/);
+  store.toggleSubtask(occurrence.id, 'deep-a', true);
+  store.toggleSubtask(occurrence.id, 'deep-b', true);
+  store.toggleSubtask(occurrence.id, 'child-a', true);
+  assert.throws(() => store.toggleSubtask(occurrence.id, 'child-b', true), /الخطوة السابقة/);
+  store.toggleSubtask(occurrence.id, 'child-b', true);
+  store.toggleSubtask(occurrence.id, 'root-a', true);
+  store.toggleTask(occurrence.id, true);
+
+  let projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(projectTask.repeat_done, 1);
+  assert.equal(projectTask.completed_at, null, 'the project task still needs its second occurrence');
+  assert.equal(projectTask.subtasks[0].children[0].children.length, 2);
+
+  store.toggleTask(occurrence.id, false);
+  projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(projectTask.repeat_done, 0, 'unchecking the occurrence must decrement its progress');
+
+  daily = store.daily();
+  occurrence = daily.tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  store.toggleTask(occurrence.id, true);
+  projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(projectTask.repeat_done, 1);
+});

@@ -659,7 +659,6 @@
     return found;
   }
   function addTask(b) {
-    function addTask(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var t = {

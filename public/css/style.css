@@ -3483,3 +3483,70 @@ body[data-page="stats"] .card-head { flex-wrap: wrap; }
 .journal-linked-record > span:nth-child(2) { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
 .journal-linked-record small { color: var(--ink-4); font-size: var(--fs-xs); }
 .journal-linked-record:hover > span:nth-child(2) { color: var(--accent); text-decoration: underline; }
+
+
+/* الخطوات الفرعية المتدرجة — واجهة تحرير موحدة لليوم ومهام المشاريع */
+.noor-subtask-editor-row {
+  min-width: 0; margin: 10px 0; padding: 12px;
+  border: 1px solid var(--border-light); background: var(--surface-2);
+  border-inline-start: 3px solid var(--accent);
+}
+.noor-subtask-editor-head {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) 34px;
+  align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.noor-subtask-order {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border: 1px solid var(--border-light);
+  color: var(--ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
+}
+.noor-subtask-editor-options {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px;
+  margin: 8px 0; color: var(--ink-3); font-size: var(--fs-xs);
+}
+.noor-subtask-editor-options label {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+}
+.noor-subtask-editor-options input[type="checkbox"] { accent-color: var(--accent); }
+.noor-subtask-editor-options select { min-height: 30px; padding: 3px 7px; font-size: var(--fs-xs); }
+.noor-subtask-editor-children {
+  margin: 10px 0 8px; padding-inline-start: 12px;
+  border-inline-start: 1px dashed var(--border);
+}
+.noor-subtask-add-child { margin-top: 2px; }
+.noor-subtask-editor-row textarea,
+.noor-subtask-editor-row > .input { width: 100%; min-width: 0; }
+.noor-subtask-preview-level {
+  display: flex; flex-direction: column; gap: 5px; margin-top: 7px;
+  padding-inline-start: calc(min(var(--subtask-depth, 0), 5) * 10px);
+}
+.noor-subtask-preview-item {
+  display: flex; align-items: flex-start; gap: 7px; min-width: 0;
+  padding: 4px 0; color: var(--ink-3); font-size: var(--fs-xs);
+}
+.noor-subtask-preview-item > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.noor-subtask-preview-item.is-done > span:nth-child(2) { color: var(--ink-4); text-decoration: line-through; }
+.noor-subtask-preview-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 18px; width: 18px; height: 18px; border: 1px solid var(--border-light);
+  font-size: 10px; font-variant-numeric: tabular-nums;
+}
+.noor-subtask-preview-item.is-done .noor-subtask-preview-mark {
+  color: var(--green); border-color: var(--green);
+}
+.noor-subtask-preview-item small { margin-inline-start: auto; color: var(--ink-4); font-size: 10px; }
+.noor-daily-subtasks {
+  display: flex; flex-direction: column; gap: 3px;
+  margin-top: 7px; padding-inline-start: calc(min(var(--subtask-depth, 0), 5) * 12px);
+}
+.noor-daily-subtasks .subtask-line { min-width: 0; }
+.noor-daily-subtasks .subtask-line > span { min-width: 0; overflow-wrap: anywhere; }
+.noor-daily-subtasks .subtask-line > button:disabled { opacity: .35; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .noor-subtask-editor-row { padding: 9px; }
+  .noor-subtask-editor-options { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .noor-subtask-editor-children { padding-inline-start: 7px; }
+  .noor-subtask-editor-head { grid-template-columns: 23px minmax(0,1fr) 30px; gap: 6px; }
+  .noor-subtask-preview-level { padding-inline-start: calc(min(var(--subtask-depth, 0), 5) * 7px); }
+  .noor-daily-subtasks { padding-inline-start: calc(min(var(--subtask-depth, 0), 5) * 8px); }
+}

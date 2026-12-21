@@ -26,7 +26,8 @@
     barrier_limit: 5,
     barrier_cycle: 3,
     parallel_projects: 0,
-    cycle_start: todayStr()
+    cycle_start: todayStr(),
+    plan_start: todayStr()
   };
 
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -95,10 +96,32 @@
 
   function backfill() {
     var f = fresh();
+    var hadSavedPlanStart = !!(db.settings && db.settings.plan_start);
     Object.keys(f).forEach(function (k) { if (db[k] === undefined) db[k] = f[k]; });
     Object.keys(DEFAULTS).forEach(function (k) { if (db.settings[k] === undefined) db.settings[k] = DEFAULTS[k]; });
-    db.projects.forEach(function (p) { p.study = p.study || []; });
-    db.tasks.forEach(function (t) { t.subs = t.subs || []; });
+    db.projects.forEach(function (p) {
+      p.study = p.study || [];
+      if (!p.start_date) p.start_date = String(p.created_at || todayStr()).slice(0, 10);
+    });
+    db.tasks.forEach(function (t) {
+      t.subs = t.subs || [];
+      if (t.source === 'project' && num(t.need, 1) > 1) {
+        t.done_count = num(t.done_count, 0) || (t.done ? 1 : 0);
+        t.need = 1;
+        t.done = num(t.done_count, 0) >= 1 ? 1 : 0;
+      }
+    });
+    var legacyDates = db.tasks.map(function (t) { return t.date; })
+      .concat(db.journal.map(function (j) { return j.date; }))
+      .concat(db.captures.map(function (c) { return c.date; }))
+      .filter(function (d) { return String(d || '').length === 10; }).sort();
+    if (!hadSavedPlanStart) db.settings.plan_start = legacyDates[0] || todayStr();
+    db.goals.forEach(function (g) {
+      if (!g.start_date) g.start_date = addDays(db.settings.plan_start, (Math.max(1, num(g.week, 1)) - 1) * 7);
+      if (!g.end_date) g.end_date = addDays(g.start_date, Math.max(1, num(g.weeks, 1)) * 7 - 1);
+    });
+    db.library.forEach(function (l) { if (l.archived_at === undefined) l.archived_at = null; });
+    db.journal.forEach(function (j) { if (j.archived_at === undefined) j.archived_at = null; });
     db.captures.forEach(function (c) { if (c.converted_to === undefined) c.converted_to = ''; });
     db.barrier_hosts.forEach(function (h) { if (h.used_at === undefined) h.used_at = null; });
   }
@@ -256,27 +279,58 @@
   /* ===== المهام اليومية ===== */
   function projectTaskDone(ptId) {
     return db.tasks.filter(function (t) {
-      return String(t.src_id) === String(ptId) && t.done && !t.archived_at;
-    }).length;
+      return t.source === 'project' && String(t.src_id) === String(ptId) && !t.archived_at;
+    }).reduce(function (sum, t) {
+      var need = Math.max(1, num(t.need, 1));
+      return sum + (num(t.done_count, 0) > 0 ? num(t.done_count, 0) : (t.done ? need : 0));
+    }, 0);
+  }
+  function projectTaskCompleted(pt) {
+    return !!(pt && (pt.completed_at || projectTaskDone(pt.id) >= Math.max(1, num(pt.times, 1))));
+  }
+  function projectInDateRange(p, date) {
+    var start = String(p.start_date || p.created_at || date).slice(0, 10);
+    if (start && start > date) return false;
+    var duration = Math.max(0, num(p.duration, 0));
+    return !(duration > 0 && addDays(start || date, duration - 1) < date);
   }
   function projectCompleted(p) {
     var pts = db.project_tasks.filter(function (t) {
       return String(t.project_id) === String(p.id) && !t.archived_at;
     });
-    if (!pts.length) return true;
-    return pts.every(function (t) { return projectTaskDone(t.id) >= Math.max(1, num(t.times, 1)); });
+    if (p.type === 'عادة' && num(p.duration, 0) > 0) {
+      var habitStart = String(p.start_date || p.created_at || todayStr()).slice(0, 10);
+      return addDays(habitStart, num(p.duration, 0) - 1) < todayStr();
+    }
+    if (!pts.length) return !!p.completed_at;
+    return pts.every(function (t) { return projectTaskCompleted(t); });
   }
   function nextBarrierHost() {
     var list = active(db.barrier_hosts).sort(function (a, b) {
       return (a.sort || 0) - (b.sort || 0) || String(a.created_at || '').localeCompare(b.created_at || '');
     });
     if (!list.length) return null;
-    return list.find(function (h) { return !h.used_at; }) || list[0];
+    var limit = Math.max(1, num(db.settings.barrier_limit, 5));
+    function hasRemaining(h) {
+      return db.barrier_tasks.some(function (t) {
+        return String(t.host_id) === String(h.id) && !t.archived_at && !t.used_at &&
+          (db.barrier_tasks.filter(function (x) { return String(x.host_id) === String(h.id) && !x.archived_at; })
+            .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }).slice(0, limit).some(function (x) { return String(x.id) === String(t.id); }));
+      });
+    }
+    return list.find(hasRemaining) || list[0];
   }
-  function nextBarrierTask() {
-    var list = active(db.barrier_tasks).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
-    if (!list.length) return null;
-    return list.find(function (t) { return !t.used_at; }) || list[0];
+  function nextBarrierTask(hostId, weekday) {
+    var limit = Math.max(1, num(db.settings.barrier_limit, 5));
+    var list = active(db.barrier_tasks).filter(function (t) {
+      return String(t.host_id) === String(hostId);
+    }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }).slice(0, limit);
+    var allowed = list.filter(function (t) {
+      var days = daysIn(t.days);
+      return !days.length || days.indexOf(weekday) >= 0;
+    });
+    if (!allowed.length) return null;
+    return allowed.find(function (t) { return !t.used_at; }) || allowed[0];
   }
   function setBarrierProgress(taskId, done) {
     var t = find(db.tasks, taskId);
@@ -309,6 +363,8 @@
     var parallelGoals = Number(db.settings.parallel_projects) === 1;
     function goalReady(p) {
       if (!p.goal_id || parallelGoals || p.flow === 'parallel') return true;
+      var goal = find(db.goals, p.goal_id);
+      if (goal && goal.archived_at) return false;
       var list = goalProjects[String(p.goal_id)] || [];
       var idx = list.findIndex(function (x) { return String(x.id) === String(p.id); });
       for (var i = 0; i < idx; i++) if (!projectCompleted(list[i])) return false;
@@ -317,19 +373,36 @@
 
     if (!isRest) {
       db.tasks.forEach(function (t) {
-        if (t.date < today && !t.done && !t.archived_at &&
-            ['barrier', 'journal', 'study'].indexOf(t.source || 'manual') < 0) {
+        var projectTask = (t.source || 'manual') === 'project' ? find(db.project_tasks, t.src_id) : null;
+        var allowedProjectDay = !projectTask || daysIn(projectTask.days).indexOf(wd) >= 0;
+        if (t.date < today && !t.done && !t.archived_at && allowedProjectDay &&
+            ['barrier', 'journal', 'study', 'project_habit'].indexOf(t.source || 'manual') < 0) {
           t.date = today; t.carried = 1; carried++;
         }
       });
 
       projects.forEach(function (p) {
-        if (!p.active || !goalReady(p)) return;
+        if (!p.active || p.completed_at || !projectInDateRange(p, today) || !goalReady(p)) return;
         var study = Array.isArray(p.study) ? p.study : [];
+        if (p.type === 'عادة') {
+          if (daysIn(p.days).indexOf(wd) < 0) return;
+          var existsHabitProject = db.tasks.some(function (t) {
+            return t.date === today && !t.archived_at && t.source === 'project_habit' && String(t.src_id) === String(p.id);
+          });
+          if (!existsHabitProject) {
+            db.tasks.push({
+              id: uid(), date: today, title: p.name, desc: p.notes || 'عادة متكررة ضمن مدة المشروع.',
+              project_id: p.id, source: 'project_habit', src_id: p.id,
+              done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
+            });
+            generated++;
+          }
+          return;
+        }
         if (p.type === 'دراسة' && study.length) {
           /* مهمة اليوم الدراسية تُولَّد مرة واحدة يومياً؛ المؤرشفة لا تعود */
           var existsStudy = db.tasks.some(function (t) {
-            return t.date === today && t.source === 'study' && String(t.src_id) === String(p.id);
+            return t.date === today && !t.archived_at && t.source === 'study' && String(t.src_id) === String(p.id);
           });
           if (!existsStudy) {
             db.tasks.push({
@@ -346,22 +419,23 @@
           return String(t.project_id) === String(p.id) && !t.archived_at;
         }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
         pts.forEach(function (pt, idx) {
+          if (projectTaskCompleted(pt)) return;
           if (daysIn(pt.days).indexOf(wd) === -1) return;
           if (pt.mode !== 'parallel') {
             for (var j = 0; j < idx; j++) {
               var prev = pts[j];
               if (prev.mode === 'parallel') continue;
-              if (projectTaskDone(prev.id) < Math.max(1, num(prev.times, 1))) return;
+              if (!projectTaskCompleted(prev)) return;
             }
           }
           var exists = db.tasks.some(function (t) {
-            return t.date === today && t.source === 'project' && String(t.src_id) === String(pt.id);
+            return t.date === today && !t.archived_at && t.source === 'project' && String(t.src_id) === String(pt.id);
           });
           if (exists) return;
           db.tasks.push({
             id: uid(), date: today, title: pt.title, desc: pt.desc || '',
             project_id: p.id, source: 'project', src_id: pt.id,
-            need: Math.max(1, num(pt.times, 1)), done_count: 0,
+            need: 1, done_count: 0,
             done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
           });
           generated++;
@@ -369,7 +443,7 @@
       });
 
       if (isBarrier) {
-        var host = nextBarrierHost(), bt = nextBarrierTask();
+        var host = nextBarrierHost(), bt = host ? nextBarrierTask(host.id, wd) : null;
         if (host || bt) {
           var existsB = db.tasks.some(function (t) {
             return t.date === today && t.source === 'barrier';
@@ -411,34 +485,54 @@
       });
     }
 
-    var hasJournal = db.journal.some(function (j) { return j.date === today && j.type === 'يومية'; });
-    var hasJournalTask = db.tasks.some(function (t) {
-      return t.date === today && t.source === 'journal';
-    });
-    if (!hasJournal && !hasJournalTask) {
+    var hasJournal = db.journal.some(function (j) { return j.date === today && j.type === 'يومية' && !j.archived_at; });
+    var journalTask = db.tasks.find(function (t) { return t.date === today && t.source === 'journal' && !t.archived_at; });
+    if (!journalTask) {
       db.tasks.push({
         id: uid(), date: today, title: 'كتابة يوميات اليوم',
         desc: 'دوّن أحداث اليوم ومشاعرك وقراراتك وأفكارك. بعد إنجازها تظهر المراجعة الدورية إن حان موعدها.',
         project_id: null, source: 'journal', src_id: null,
-        done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
+        done: hasJournal ? 1 : 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
       });
       generated++;
+    } else if (hasJournal && !journalTask.done) {
+      journalTask.done = 1;
     }
 
-    var tasks = db.tasks.filter(function (t) { return t.date === today && !t.archived_at; })
+    var tasks = db.tasks.filter(function (t) {
+      if (t.date !== today || t.archived_at) return false;
+      if (t.source === 'project' || t.source === 'study' || t.source === 'project_habit') {
+        var owner = find(db.projects, t.project_id);
+        return !!(owner && !owner.archived_at && owner.active && !owner.completed_at);
+      }
+      return true;
+    })
       .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); })
       .map(function (t) {
         return {
           id: t.id, date: t.date, title: t.title, desc: t.desc || '',
           project_id: t.project_id || null, project_name: projectName(t.project_id),
-          source: t.source || 'manual', done: !!t.done, carried: !!t.carried,
+          source: t.source || 'manual', src_id: t.src_id || null, done: !!t.done, carried: !!t.carried,
           host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_source: t.subs_source || '',
+          challenge: (db.challenges || []).find(function (c) {
+            return !c.archived_at &&
+              (String(c.task_id || '') === String(t.id) ||
+               (['project', 'study', 'project_habit'].indexOf(t.source) >= 0 && String(c.task_id || '') === String(t.src_id)));
+          }) || null,
+          project_repeat: (t.source === 'project' && t.src_id && find(db.project_tasks, t.src_id)) ? {
+            required: Math.max(1, num(find(db.project_tasks, t.src_id).times, 1)),
+            done: projectTaskDone(t.src_id)
+          } : null,
           need: num(t.need, 1), done_count: num(t.done_count, 0),
           sort: t.sort || 0,
           subs: (t.subs || []).map(function (s) {
             return {
               id: s.id, title: s.title, desc: s.desc || '', done: !!s.done,
-              source: s.source || '', optional: !!s.optional, sort: s.sort || 0
+              source: s.source || '', optional: !!s.optional, sort: s.sort || 0,
+              locked: (t.subs_mode || 'sequence') === 'sequence' && !s.optional &&
+                (t.subs || []).some(function (prior) {
+                  return !prior.optional && (prior.sort || 0) < (s.sort || 0) && !prior.done;
+                })
             };
           })
         };
@@ -470,7 +564,7 @@
     var all = lines(v).concat(lines(opts.optional).map(function (s) { s.optional = true; return s; }));
     if (!all.length) return [];
     return all.map(function (s, i) {
-      var prev = (s.id && old.find(function (o) { return String(o.id) === String(s.id); })) || old[i] || {};
+      var prev = (s.id && old.find(function (o) { return String(o.id) === String(s.id); })) || old.find(function (o) { return String(o.title || '').trim() === s.title; }) || {};
       return {
         id: s.id || prev.id || uid(), title: s.title,
         desc: s.desc !== undefined ? String(s.desc || '') : (prev.desc || ''),
@@ -511,7 +605,17 @@
   function toggleTask(id, done) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    if (done && (t.subs || []).some(function (s) { return !s.optional && !s.done; })) {
+      throw new Error('أكمل جميع الخطوات الفرعية المطلوبة قبل إكمال المهمة الرئيسية');
+    }
+    if (done && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
+      throw new Error('أكمل عدد مرات التنفيذ المطلوب أولاً');
+    }
     t.done = done ? 1 : 0;
+    if (t.source === 'project' && t.src_id) {
+      var parentTask = find(db.project_tasks, t.src_id);
+      if (parentTask) parentTask.completed_at = projectTaskCompleted(parentTask) ? (parentTask.completed_at || now()) : null;
+    }
     if (t.source === 'barrier') setBarrierProgress(id, done);
     save(); return clone(t);
   }
@@ -521,6 +625,10 @@
     var need = Math.max(1, num(t.need, 1));
     t.done_count = Math.min(need, num(t.done_count, 0) + 1);
     t.done = t.done_count >= need ? 1 : 0;
+    if (t.source === 'project' && t.src_id) {
+      var parentTask = find(db.project_tasks, t.src_id);
+      if (parentTask) parentTask.completed_at = projectTaskCompleted(parentTask) ? (parentTask.completed_at || now()) : null;
+    }
     save(); return clone(t);
   }
   function toggleSubtask(taskId, subId, done) {
@@ -528,6 +636,13 @@
     if (!t) throw new Error('المهمة غير موجودة');
     var subs = normalizeSubs(t.subs, t.subs);
     var hit = false;
+    var target = subs.find(function (s) { return String(s.id) === String(subId); });
+    if (target && done && (t.subs_mode || 'sequence') === 'sequence' && !target.optional) {
+      var blocked = subs.some(function (s) {
+        return !s.optional && (s.sort || 0) < (target.sort || 0) && !s.done;
+      });
+      if (blocked) throw new Error('أنجز الخطوة السابقة أولاً');
+    }
     subs.forEach(function (s) { if (String(s.id) === String(subId)) { s.done = done ? 1 : 0; hit = true; } });
     if (!hit) throw new Error('المهمة الفرعية غير موجودة');
     t.subs = subs; save(); return clone(t);
@@ -551,7 +666,7 @@
   function getProjects() {
     return active(db.projects).map(function (p) {
       return {
-        id: p.id, name: p.name, type: p.type || 'عام', goal_id: p.goal_id || null,
+        id: p.id, name: p.name, type: p.type || 'عام', goal_id: p.goal_id || null, start_date: p.start_date || '', days: p.days || '',
         goal_title: p.goal_id ? (find(db.goals, p.goal_id) || {}).title || '' : '',
         notes: p.notes || '', color: p.color || '#B85C38',
         author: p.author || '', rating: num(p.rating, 0), cover: p.cover || '',
@@ -562,12 +677,12 @@
           return {
             id: s.id, name: s.name, duration: num(s.duration, 0),
             tasks: s.tasks || [],
-            library: db.library.filter(function (l) { return (s.library_ids || []).indexOf(l.id) >= 0; })
+            library: db.library.filter(function (l) { return !l.archived_at && (s.library_ids || []).indexOf(l.id) >= 0; })
               .map(function (l) { return { id: l.id, title: l.title, kind: l.kind, link: l.link || '' }; })
           };
         }),
-        duration: num(p.duration, 0), flow: p.flow || 'sequence',
-        library: db.library.filter(function (l) { return (p.library_ids || []).indexOf(l.id) >= 0; })
+        duration: num(p.duration, 0), days: p.days || '', flow: p.flow || 'sequence',
+        library: db.library.filter(function (l) { return !l.archived_at && (p.library_ids || []).indexOf(l.id) >= 0; })
           .map(function (l) { return { id: l.id, title: l.title, kind: l.kind, link: l.link || '' }; }),
         active: !!p.active, sort: p.sort || 0, focused: !!p.focused,
         tasks: db.project_tasks.filter(function (t) { return String(t.project_id) === String(p.id) && !t.archived_at; })
@@ -575,8 +690,8 @@
           .map(function (t) {
             return {
               id: t.id, title: t.title, desc: t.desc || '', days: t.days || '', days_arr: daysIn(t.days),
-              times: num(t.times, 1), done_count: num(t.done_count, 0), mode: t.mode || 'sequence',
-              completed_at: t.completed_at || null, hours: num(t.hours, 0)
+              times: num(t.times, 1), done_count: projectTaskDone(t.id), mode: t.mode || 'sequence',
+              completed_at: t.completed_at || (projectTaskCompleted(t) ? 'completed' : null), hours: num(t.hours, 0)
             };
           })
       };
@@ -593,7 +708,7 @@
       cover: String(b.cover || ''), file: String(b.file || ''), file_name: String(b.file_name || ''),
       video_url: String(b.video_url || ''), completed_at: null,
       study: [],
-      duration: num(b.duration, 0), flow: b.flow || 'sequence',
+      duration: num(b.duration, 0), days: String(b.days || ''), start_date: String(b.start_date || todayStr()).slice(0, 10), flow: b.flow || 'sequence',
       library_ids: (b.library_ids || []).map(String),
       active: 1, sort: nextSort(db.projects), focused: !!b.focused, created_at: now(), archived_at: null
     };
@@ -602,7 +717,7 @@
   function updateProject(id, b) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
-    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused'].forEach(function (k) {
+    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused','start_date','days'].forEach(function (k) {
       if (b[k] !== undefined) p[k] = (k === 'goal_id' && b[k]) ? String(b[k]) : b[k];
     });
     if (b.duration !== undefined) p.duration = num(b.duration, 0);
@@ -611,7 +726,16 @@
   function archiveProject(id) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
-    p.archived_at = now(); save();
+    var at = now();
+    p.archived_at = at;
+    db.project_tasks.forEach(function (task) {
+      if (String(task.project_id) === String(id) && !task.archived_at) task.archived_at = at;
+    });
+    db.tasks.forEach(function (task) {
+      if (String(task.project_id) === String(id) &&
+          (task.source === 'project' || task.source === 'study' || task.source === 'project_habit') && !task.archived_at) task.archived_at = at;
+    });
+    save();
   }
   function linkLibraryToProject(projectId, libId) {
     var p = find(db.projects, projectId), l = find(db.library, libId);
@@ -707,7 +831,12 @@
   function archiveProjectTask(id) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    t.archived_at = now(); save();
+    var at = now();
+    t.archived_at = at;
+    db.tasks.forEach(function (task) {
+      if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) task.archived_at = at;
+    });
+    save();
   }
   function toggleProjectTask(id) {
     var t = find(db.project_tasks, id);
@@ -744,12 +873,17 @@
       return {
         id: g.id, value_id: g.value_id || null, value_name: v ? v.name : '',
         title: g.title, why: g.why || '', measure: g.measure || '',
-        week: g.week || 1, duration: g.duration || 'weeks', weeks: g.weeks || 1,
+        start_date: g.start_date || '', end_date: g.end_date || '',
+        duration_days: Math.max(1, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1),
+        week: g.week || 1, duration: g.duration || 'days', weeks: g.weeks || 1,
         created_at: g.created_at,
         projects: active(db.projects).filter(function (p) { return p.goal_id === g.id; }).length,
         evals: db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); }).length,
-        last_score: (db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); })
-          .sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })[0] || {}).score || null
+        last_score: (function () {
+          var latest = db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); })
+            .sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })[0];
+          return latest ? num(latest.score, 0) : null;
+        })()
       };
     });
   }
@@ -759,7 +893,9 @@
     var g = {
       id: uid(), value_id: b.value_id ? String(b.value_id) : null, title: title,
       why: String(b.why || ''), measure: String(b.measure || ''),
-      week: num(b.week, 1), duration: b.duration || 'weeks', weeks: num(b.weeks, 1),
+      start_date: String(b.start_date || todayStr()).slice(0, 10),
+      end_date: String(b.end_date || addDays(b.start_date || todayStr(), Math.max(1, num(b.duration_days, num(b.weeks, 1) * 7)) - 1)).slice(0, 10),
+      week: num(b.week, 1), duration: b.duration || 'days', weeks: num(b.weeks, 1),
       created_at: now(), archived_at: null
     };
     db.goals.push(g); save(); return clone(g);
@@ -767,7 +903,10 @@
   function updateGoal(id, b) {
     var g = find(db.goals, id);
     if (!g) throw new Error('الهدف غير موجود');
-    ['title','why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
+    ['title','why','measure','duration','start_date','end_date'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
+    if (b.duration_days !== undefined && b.end_date === undefined) {
+      g.end_date = addDays(g.start_date || todayStr(), Math.max(1, num(b.duration_days, 1)) - 1);
+    }
     if (b.value_id !== undefined) g.value_id = b.value_id ? String(b.value_id) : null;
     if (b.week !== undefined) g.week = num(b.week, 1);
     if (b.weeks !== undefined) g.weeks = num(b.weeks, 1);
@@ -898,7 +1037,11 @@
     return active(db.challenges).map(function (c) {
       var left = c.end ? dayDiff(todayStr(), c.end) : null;
       return {
-        id: c.id, title: c.title, task_title: c.task_title || '', days: num(c.days, 30),
+        id: c.id, title: c.title, task_id: c.task_id || null,
+        task_title: c.task_title || (function () {
+          var t = find(db.tasks, c.task_id) || find(db.project_tasks, c.task_id) || find(db.projects, c.task_id);
+          return t ? (t.title || t.name || '') : '';
+        })(), days: num(c.days, 30),
         start: c.start || '', end: c.end || '', left: left == null ? null : Math.max(0, left),
         done: !!c.done_at, done_at: c.done_at || null, created_at: c.created_at
       };
@@ -909,7 +1052,7 @@
     if (!title) throw new Error('عنوان التحدي مطلوب');
     var days = Math.max(1, num(b.days, 30));
     var c = {
-      id: uid(), title: title, task_title: String(b.task_title || ''), days: days,
+      id: uid(), title: title, task_id: b.task_id ? String(b.task_id) : null, task_title: String(b.task_title || ''), days: days,
       start: b.start || todayStr(), end: b.end || addDays(b.start || todayStr(), days - 1),
       done_at: null, created_at: now(), archived_at: null
     };
@@ -920,6 +1063,7 @@
     if (!c) throw new Error('التحدي غير موجود');
     if (b.title !== undefined) c.title = String(b.title || '').trim() || c.title;
     if (b.task_title !== undefined) c.task_title = String(b.task_title || '');
+    if (b.task_id !== undefined) c.task_id = b.task_id ? String(b.task_id) : null;
     if (b.days !== undefined) {
       c.days = Math.max(1, num(b.days, c.days));
       c.end = addDays(c.start || todayStr(), c.days - 1);
@@ -935,11 +1079,28 @@
 
   /* ===== التجارب والتصنيفات ===== */
   function getExperiences(category, goalId) {
-    return active(db.experiences).filter(function (e) {
+    var stored = active(db.experiences).filter(function (e) {
       return (!category || e.category === category) && (!goalId || String(e.goal_id) === String(goalId));
-    }).map(clone).sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
+    }).map(function (e) {
+      var item = clone(e); item.record_source = 'experience'; return item;
+    });
+    /* الأفكار والمعرفة تبقى في سجل التدوين الأصلي وتُعرض هنا كرابط مشتق فقط. */
+    var linked = active(db.journal).filter(function (j) {
+      return (j.type === 'فكرة' || j.type === 'معرفة') &&
+        (!category || (j.type === 'فكرة' ? 'أفكار وأجوبة' : 'معرفة') === category) && !goalId;
+    }).map(function (j) {
+      return {
+        id: j.id, title: j.title || j.type, body: j.body || '',
+        category: j.type === 'فكرة' ? 'أفكار وأجوبة' : 'معرفة',
+        goal_id: null, tags: j.tags || '', created_at: j.created_at || '',
+        record_source: 'journal', source_space: j.space || 'وعي ذاتي'
+      };
+    });
+    return stored.concat(linked).sort(function (a, b) {
+      return (b.created_at || '').localeCompare(a.created_at || '');
+    });
   }
-  function addExperience(b) {
+    function addExperience(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان التجربة مطلوب');
     var e = {
@@ -949,7 +1110,15 @@
     };
     db.experiences.push(e); save(); return clone(e);
   }
-  function archiveExperience(id) { var e = find(db.experiences, id); if (e) { e.archived_at = now(); save(); } }
+  function archiveExperience(id) {
+    var e = find(db.experiences, id);
+    if (e) { e.archived_at = now(); save(); return; }
+    var journalRecord = find(db.journal, id);
+    if (journalRecord && (journalRecord.type === 'فكرة' || journalRecord.type === 'معرفة')) {
+      journalRecord.archived_at = now();
+      save();
+    }
+  }
 
   /* ===== يوم العطلة ===== */
   function getRestTasks() { return clone(active(db.rest_tasks)); }
@@ -964,12 +1133,12 @@
   /* ===== التدوين والمعرفة ===== */
   function getJournal(type, space) {
     var out = db.journal.filter(function (x) {
-      return (!type || x.type === type) && (!space || x.space === space);
+      return !x.archived_at && (!type || x.type === type) && (!space || x.space === space);
     }).map(function (x) {
       var c = clone(x); c.source = 'journal'; c.source_id = c.id; return c;
     });
     if ((!type || type === 'التقاط') && (!space || space === 'وعي ذاتي')) {
-      db.captures.forEach(function (c) {
+      active(db.captures).forEach(function (c) {
         out.push({
           id: 'cap-' + c.id, date: c.date, type: 'التقاط', title: 'التقاط سريع',
           body: c.text, mood: '', created_at: c.created_at, source: 'capture', source_id: c.id
@@ -990,18 +1159,28 @@
     };
     db.journal.push(j); save(); return clone(j);
   }
-  function deleteJournal(id) {
+  function archiveJournal(id) {
     var key = String(id);
     if (key.indexOf('cap-') === 0) {
-      var cid = key.slice(4);
-      db.captures = db.captures.filter(function (x) { return String(x.id) !== cid; });
+      var capture = find(db.captures, key.slice(4));
+      if (capture) capture.archived_at = now();
+    } else {
+      var entry = find(db.journal, key);
+      if (!entry) throw new Error('التدوينة غير موجودة');
+      entry.archived_at = now();
     }
-    db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
+    save();
+  }
+  function deleteJournal(id) {
+    var key = String(id);
+    if (key.indexOf('cap-') === 0) db.captures = db.captures.filter(function (x) { return String(x.id) !== key.slice(4); });
+    else db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
     save();
   }
 
   /* ===== المكتبة ===== */
-  function getLibrary() { return clone(db.library); }
+  function getLibrary() { return clone(active(db.library)); }
+  function archiveLibrary(id) { var l = find(db.library, id); if (!l) throw new Error('المصدر غير موجود'); l.archived_at = now(); save(); }
   function addLibrary(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('العنوان مطلوب');
@@ -1061,20 +1240,56 @@
     var c = { id: uid(), date: todayStr(), text: t, converted: 0, converted_to: '', created_at: now() };
     db.captures.push(c); save(); return clone(c);
   }
-  function getCaptures() { return clone(db.captures.slice().reverse().slice(0, 30)); }
+  function getCaptures() { return clone(active(db.captures).slice().reverse().slice(0, 30)); }
   function convertCapture(id, destination) {
     var c = find(db.captures, id);
     if (!c) throw new Error('الالتقاط غير موجود');
     var first = String(c.text).split('\n')[0].trim().slice(0, 120) || 'ملاحظة سريعة';
-    if (destination === 'مهمة') addTask({ title: first, desc: c.text });
-    else if (destination === 'فكرة') addJournal({ type: 'فكرة', space: 'وعي ذاتي', title: first, body: c.text });
-    else if (destination === 'مشاعر') addJournal({ type: 'مشاعر', space: 'وعي ذاتي', title: first, body: c.text });
-    else if (destination === 'تجربة') addExperience({ title: first, body: c.text, category: 'تجربة' });
-    else if (destination === 'مشروع') addProject({ name: first, type: 'عام', notes: c.text });
-    else if (destination === 'معلومة') addLibrary({ title: first, kind: 'مرجع', notes: c.text });
-    else throw new Error('جهة التحويل غير معروفة');
-    c.converted = 1; c.converted_to = destination; save();
-    return clone(c);
+    var entryId = uid(), createdAt = now(), today = todayStr(), record;
+    if (destination === 'مهمة') {
+      record = {
+        id: entryId, date: today, title: first, desc: c.text, project_id: null,
+        source: 'manual', done: 0, carried: 0, subs: [], subs_mode: 'sequence', subs_source: '',
+        sort: nextSort(db.tasks.filter(function (t) { return t.date === today; })),
+        created_at: createdAt, archived_at: null
+      };
+      db.tasks.push(record);
+    } else if (destination === 'فكرة' || destination === 'مشاعر') {
+      record = {
+        id: entryId, date: today, type: destination, title: first, body: c.text,
+        mood: '', space: 'وعي ذاتي', tags: '', created_at: createdAt, archived_at: null
+      };
+      db.journal.push(record);
+    } else if (destination === 'تجربة') {
+      record = {
+        id: entryId, title: first, body: c.text, category: 'تجربة',
+        goal_id: null, tags: '', created_at: createdAt, archived_at: null
+      };
+      db.experiences.push(record);
+    } else if (destination === 'مشروع') {
+      record = {
+        id: entryId, name: first, type: 'عام', goal_id: null, notes: c.text,
+        color: '#B85C38', link: '', summary: '', subjects: '', author: '', rating: 0,
+        cover: '', file: '', file_name: '', video_url: '', completed_at: null, study: [],
+        duration: 0, start_date: today, flow: 'sequence', library_ids: [],
+        active: 1, sort: nextSort(db.projects), focused: false,
+        created_at: createdAt, archived_at: null
+      };
+      db.projects.push(record);
+    } else if (destination === 'معلومة') {
+      record = {
+        id: entryId, title: first, kind: 'مرجع', tags: '', notes: c.text,
+        link: '', author: '', rating: 0, summary: '', cover: '', file: '',
+        file_name: '', video_url: '', completed_at: null, project_ids: [],
+        created_at: createdAt, archived_at: null
+      };
+      db.library.push(record);
+    } else {
+      throw new Error('جهة التحويل غير معروفة');
+    }
+    db.captures = db.captures.filter(function (item) { return String(item.id) !== String(c.id); });
+    save();
+    return clone(record);
   }
 
   /* ===== الإحصائيات ===== */
@@ -1086,8 +1301,9 @@
     var minutes = db.sessions.filter(function (s) { return s.date === date; })
       .reduce(function (m, s) { return m + num(s.minutes, 0); }, 0);
     var subs = tasks.reduce(function (a, t) {
-      a.total += (t.subs || []).length;
-      a.done += (t.subs || []).filter(function (s) { return s.done; }).length;
+      var required = (t.subs || []).filter(function (s) { return !s.optional; });
+      a.total += required.length;
+      a.done += required.filter(function (s) { return s.done; }).length;
       return a;
     }, { total: 0, done: 0 });
     return { date: date, total: total, done: done, pct: total ? Math.round(done / total * 100) : 0, minutes: minutes, subs: subs };
@@ -1095,17 +1311,14 @@
   function getSnapshots() { return clone(db.snapshots.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })); }
   function saveSnapshot() {
     var t = todayStr();
-    if (db.snapshots.some(function (s) { return s.date === t; })) return;
-    db.snapshots.push({ id: uid(), date: t, stats: dayCompletion(t), created_at: now() });
+    var current = db.snapshots.find(function (s) { return s.date === t; });
+    if (current) current.stats = dayCompletion(t);
+    else db.snapshots.push({ id: uid(), date: t, stats: dayCompletion(t), created_at: now() });
     save();
   }
   function planDay() {
-    var dates = db.tasks.map(function (t) { return t.date; })
-      .concat(db.journal.map(function (j) { return j.date; }))
-      .concat(db.captures.map(function (c) { return c.date; }))
-      .filter(Boolean).sort();
-    if (!dates.length) return 1;
-    return Math.max(1, dayDiff(dates[0], todayStr()) + 1);
+    var start = db.settings.plan_start || todayStr();
+    return Math.max(1, dayDiff(start, todayStr()) + 1);
   }
   function periodStats(from, to) {
     var tasks = db.tasks.filter(function (t) { return t.date >= from && t.date <= to && !t.archived_at; });
@@ -1118,6 +1331,16 @@
       pct: total ? Math.round(done / total * 100) : 0,
       minutes: sessions.reduce(function (m, s) { return m + num(s.minutes, 0); }, 0),
       sessions: sessions.length
+    };
+  }
+  function compareRanges(fromA, toA, fromB, toB) {
+    [fromA, toA, fromB, toB].forEach(function (d) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) throw new Error('حدد تواريخ صحيحة للفترتين');
+    });
+    if (fromA > toA || fromB > toB) throw new Error('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية');
+    return {
+      a: periodStats(fromA, toA),
+      b: periodStats(fromB, toB)
     };
   }
   function comparison() {
@@ -1139,7 +1362,9 @@
       var first = evs.length ? num(evs[0].score, 0) : null;
       var last = evs.length ? num(evs[evs.length - 1].score, 0) : null;
       return {
-        id: g.id, title: g.title, weeks: num(g.weeks, 1), start_week: num(g.week, 1),
+        id: g.id, title: g.title, start_date: g.start_date || '', end_date: g.end_date || '',
+        duration_days: Math.max(1, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1),
+        weeks: num(g.weeks, 1), start_week: num(g.week, 1),
         evals: evs.length, first: first, last: last,
         delta: first == null || last == null ? null : last - first,
         projects: active(db.projects).filter(function (p) { return String(p.goal_id) === String(g.id); }).length
@@ -1148,26 +1373,37 @@
   }
   function projectStats() {
     return active(db.projects).map(function (p) {
-      var ids = db.project_tasks.filter(function (t) { return String(t.project_id) === String(p.id); }).map(function (t) { return t.id; });
-      var tasks = db.tasks.filter(function (t) { return ids.indexOf(t.src_id) >= 0; });
-      var minutes = db.sessions.filter(function (s) { return String(s.project_id) === String(p.id); })
-        .reduce(function (m, s) { return m + num(s.minutes, 0); }, 0);
+      var projectTasks = active(db.project_tasks).filter(function (t) { return String(t.project_id) === String(p.id); });
+      var habitTasks = db.tasks.filter(function (t) { return t.source === 'project_habit' && String(t.project_id) === String(p.id) && !t.archived_at; });
+      var studyTasks = (p.study || []).reduce(function (all, subject) {
+        return all.concat((subject.tasks || []).map(function (t) { return { done: !!t.done }; }));
+      }, []);
+      var total = projectTasks.length + studyTasks.length + habitTasks.length;
+      var done = projectTasks.filter(function (t) { return projectTaskCompleted(t); }).length +
+        studyTasks.filter(function (t) { return t.done; }).length + habitTasks.filter(function (t) { return t.done; }).length;
+      var minutes = db.sessions.filter(function (session) {
+        return String(session.project_id) === String(p.id) && session.mode !== 'break' &&
+          session.mode !== 'short' && session.mode !== 'long';
+      }).reduce(function (m, session) { return m + num(session.minutes, 0); }, 0);
       return {
         id: p.id, name: p.name, type: p.type, duration: num(p.duration, 0),
-        tasks: tasks.length, done: tasks.filter(function (t) { return t.done; }).length,
-        minutes: minutes, resources: (p.library_ids || []).length
+        tasks: total, done: done, study_tasks: studyTasks.length,
+        study_done: studyTasks.filter(function (t) { return t.done; }).length,
+        minutes: minutes, resources: (p.library_ids || []).filter(function (id) {
+          return !!find(db.library, id) && !find(db.library, id).archived_at;
+        }).length
       };
     });
   }
   function learningStats() {
     var counts = {};
-    db.library.forEach(function (l) { counts[l.kind || 'مرجع'] = (counts[l.kind || 'مرجع'] || 0) + 1; });
+    active(db.library).forEach(function (l) { counts[l.kind || 'مرجع'] = (counts[l.kind || 'مرجع'] || 0) + 1; });
     return {
       library: counts,
-      experiences: active(db.experiences).length,
+      experiences: active(db.experiences).length + db.journal.filter(function (j) { return !j.archived_at && (j.type === 'فكرة' || j.type === 'معرفة'); }).length,
       summaries: active(db.projects).filter(function (p) { return String(p.summary || '').trim(); }).length,
-      ideas: db.journal.filter(function (j) { return j.type === 'فكرة'; }).length,
-      knowledge: db.journal.filter(function (j) { return j.type === 'معرفة'; }).length
+      ideas: db.journal.filter(function (j) { return !j.archived_at && j.type === 'فكرة'; }).length,
+      knowledge: db.journal.filter(function (j) { return !j.archived_at && j.type === 'معرفة'; }).length
     };
   }
   function stats() {
@@ -1201,7 +1437,7 @@
       sessions: db.sessions.length, challenges: active(db.challenges).length,
       experiences: active(db.experiences).length, snapshots: db.snapshots.length,
       habits: active(db.habits).length, barriers: active(db.barrier_hosts).length,
-      library: db.library.length,
+      library: active(db.library).length,
       dailyTarget: num(db.settings.daily_target_min, 180),
       weeklyTarget: num(db.settings.weekly_target_min, 1200),
       restDay: num(db.settings.rest_day, 6), planDay: planDay(),
@@ -1213,16 +1449,38 @@
   /* ===== الأرشيف/التصدير/الاستيراد ===== */
   function getArchive() {
     var out = [];
-    db.tasks.filter(function (t) { return t.archived_at; }).forEach(function (t) { out.push({ type: 'مهمة', title: t.title, date: t.archived_at }); });
-    db.projects.filter(function (p) { return p.archived_at; }).forEach(function (p) { out.push({ type: 'مشروع', title: p.name, date: p.archived_at }); });
-    db.goals.filter(function (g) { return g.archived_at; }).forEach(function (g) { out.push({ type: 'هدف', title: g.title, date: g.archived_at }); });
-    db.values.filter(function (v) { return v.archived_at; }).forEach(function (v) { out.push({ type: 'قيمة', title: v.name, date: v.archived_at }); });
-    db.habits.filter(function (h) { return h.archived_at; }).forEach(function (h) { out.push({ type: 'عادة', title: h.title, date: h.archived_at || '' }); });
-    db.desires.filter(function (d) { return d.archived_at; }).forEach(function (d) { out.push({ type: 'رغبة', title: d.text, date: d.archived_at }); });
-    db.challenges.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ type: 'تحدٍ', title: x.title, date: x.archived_at }); });
-    db.experiences.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ type: 'تجربة', title: x.title, date: x.archived_at }); });
-    db.rest_tasks.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ type: 'مهمة عطلة', title: x.title, date: x.archived_at }); });
+    db.tasks.filter(function (t) { return t.archived_at; }).forEach(function (t) { out.push({ id: t.id, type: 'مهمة', title: t.title, date: t.archived_at }); });
+    db.project_tasks.filter(function (t) { return t.archived_at; }).forEach(function (t) { out.push({ id: t.id, type: 'مهمة مشروع', title: t.title, date: t.archived_at }); });
+    db.journal.filter(function (j) { return j.archived_at; }).forEach(function (j) { out.push({ id: j.id, type: 'تدوينة', title: j.title || j.type, date: j.archived_at }); });
+    db.library.filter(function (l) { return l.archived_at; }).forEach(function (l) { out.push({ id: l.id, type: 'مصدر', title: l.title, date: l.archived_at }); });
+    db.captures.filter(function (c) { return c.archived_at; }).forEach(function (c) { out.push({ id: c.id, type: 'التقاط', title: String(c.text || '').slice(0, 100), date: c.archived_at }); });
+    db.projects.filter(function (p) { return p.archived_at; }).forEach(function (p) { out.push({ id: p.id, type: 'مشروع', title: p.name, date: p.archived_at }); });
+    db.goals.filter(function (g) { return g.archived_at; }).forEach(function (g) { out.push({ id: g.id, type: 'هدف', title: g.title, date: g.archived_at }); });
+    db.values.filter(function (v) { return v.archived_at; }).forEach(function (v) { out.push({ id: v.id, type: 'قيمة', title: v.name, date: v.archived_at }); });
+    db.habits.filter(function (h) { return h.archived_at; }).forEach(function (h) { out.push({ id: h.id, type: 'عادة', title: h.title, date: h.archived_at || '' }); });
+    db.desires.filter(function (d) { return d.archived_at; }).forEach(function (d) { out.push({ id: d.id, type: 'رغبة', title: d.text, date: d.archived_at }); });
+    db.challenges.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ id: x.id, type: 'تحدٍ', title: x.title, date: x.archived_at }); });
+    db.experiences.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ id: x.id, type: 'تجربة', title: x.title, date: x.archived_at }); });
+    db.rest_tasks.filter(function (x) { return x.archived_at; }).forEach(function (x) { out.push({ id: x.id, type: 'مهمة عطلة', title: x.title, date: x.archived_at }); });
     return out.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+  }
+  function restoreArchived(type, id) {
+    var tables = {
+      'مهمة': db.tasks, 'مهمة مشروع': db.project_tasks, 'مشروع': db.projects,
+      'هدف': db.goals, 'قيمة': db.values, 'عادة': db.habits, 'رغبة': db.desires,
+      'تحدٍ': db.challenges, 'تجربة': db.experiences, 'مهمة عطلة': db.rest_tasks,
+      'تدوينة': db.journal, 'مصدر': db.library, 'التقاط': db.captures
+    };
+    var item = find(tables[type] || [], id);
+    if (!item) throw new Error('العنصر المؤرشف غير موجود');
+    item.archived_at = null;
+    if (type === 'مشروع') {
+      db.project_tasks.forEach(function (task) {
+        if (String(task.project_id) === String(id)) task.archived_at = null;
+      });
+    }
+    save();
+    return clone(item);
   }
   function exportData() { return JSON.stringify(db, null, 2); }
   function importData(json) {
@@ -1259,12 +1517,12 @@
     toggleChallenge: toggleChallenge, archiveChallenge: archiveChallenge,
     getExperiences: getExperiences, addExperience: addExperience, archiveExperience: archiveExperience,
     getRestTasks: getRestTasks, addRestTask: addRestTask, archiveRestTask: archiveRestTask,
-    getJournal: getJournal, addJournal: addJournal, deleteJournal: deleteJournal,
-    getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, deleteLibrary: deleteLibrary,
+    getJournal: getJournal, addJournal: addJournal, archiveJournal: archiveJournal, deleteJournal: deleteJournal,
+    getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, archiveLibrary: archiveLibrary, deleteLibrary: deleteLibrary,
     addCapture: addCapture, getCaptures: getCaptures, convertCapture: convertCapture,
     stats: stats, getSnapshots: getSnapshots, planDay: planDay,
-    comparison: comparison, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
-    getArchive: getArchive,
+    comparison: comparison, compareRanges: compareRanges, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
+    getArchive: getArchive, restoreArchived: restoreArchived,
     exportData: exportData, importData: importData, resetAll: resetAll,
     ready: ready,
     whenReady: function (cb) { ready.then(cb, cb); },

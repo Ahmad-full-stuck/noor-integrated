@@ -193,11 +193,13 @@
               (t.source === 'barrier' ? '<span class="chip chip-challenge">كسر حد</span>' : '') +
               (t.source === 'journal' ? '<span class="chip chip-auto">يوميات</span>' : '') +
               (t.source === 'study' ? '<span class="chip chip-proj">دراسة</span>' : '') +
+              (t.source === 'project_habit' ? '<span class="chip chip-rest">عادة متكررة</span>' : '') +
+              (t.challenge ? '<span class="chip chip-challenge">' + (t.challenge.done ? 'تحدٍ مكتمل: ' : 'تحدٍ: ') + esc(t.challenge.title) + '</span>' : '') +
               (t.subs_mode === 'sequence' && t.subs.length > 1 ? '<span class="chip">خطوات متسلسلة</span>' : '') +
-              (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '') +
+              (t.project_repeat && t.project_repeat.required > 1 ? '<span class="chip chip-auto">تكرار: ' + t.project_repeat.done + ' / ' + t.project_repeat.required + '</span>' : (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '')) +
             '</div>' +
             (t.subs && t.subs.length ? '<div class="subtasks">' + t.subs.map(function (s) {
-              return '<div class="subtask-line ' + (s.done ? 'done' : '') + '">' +
+              return '<div class="subtask-line ' + (s.done ? 'done' : '') + (s.locked ? ' locked' : '') + '">' +
                 '<button onclick="event.stopPropagation(); NoorApp.toggleSubtask(\'' + esc(t.id) + '\',\'' + esc(s.id) + '\',' + (!s.done) + ')" title="تبديل"></button>' +
                 '<span>' + esc(s.title) + '</span>' +
                 (s.optional ? '<span class="chip">اختياري</span>' : '') +
@@ -379,38 +381,29 @@
     bindGoalDnD();
   }
   function goalTimeline(goals) {
-    var total = 12;
-    var cells = '';
-    for (var w = 1; w <= total; w++) cells += '<div class="tl-cell" data-week="' + w + '"><span>' + w + '</span></div>';
-    var blocks = goals.map(function (g) {
-      var start = Math.max(1, Math.min(total, Number(g.week) || 1));
-      var span = Math.max(1, Math.min(total - start + 1, Number(g.weeks) || 1));
-      return '<div class="tl-block" draggable="true" data-id="' + g.id + '" data-start="' + start + '" style="grid-column:' + start + ' / span ' + span + '">' +
-        esc(g.title) + '<span class="mini-note">' + span + ' أسبوع</span></div>';
+    if (!goals.length) {
+      return '<div class="card"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><p class="muted">أضف هدفاً وحدد تاريخ بدايته ونهايته ليظهر هنا.</p></div></div>';
+    }
+    var starts = goals.map(function (g) { return g.start_date || S.todayStr(); }).sort();
+    var ends = goals.map(function (g) { return g.end_date || S.addDays(g.start_date || S.todayStr(), 6); }).sort();
+    var minDate = starts[0], maxDate = ends[ends.length - 1];
+    var startMs = new Date(minDate + 'T00:00:00Z').getTime();
+    var totalDays = Math.max(1, Math.round((new Date(maxDate + 'T00:00:00Z').getTime() - startMs) / 86400000) + 1);
+    var lanes = goals.map(function (g) {
+      var from = g.start_date || S.todayStr();
+      var to = g.end_date || S.addDays(from, 6);
+      var offset = Math.max(0, Math.round((new Date(from + 'T00:00:00Z').getTime() - startMs) / 86400000));
+      var length = Math.max(1, Math.round((new Date(to + 'T00:00:00Z').getTime() - new Date(from + 'T00:00:00Z').getTime()) / 86400000) + 1);
+      var left = Math.min(99, offset / totalDays * 100);
+      var width = Math.max(1, Math.min(100 - left, length / totalDays * 100));
+      return '<div class="goal-time-row"><div class="goal-time-label"><strong>' + esc(g.title) + '</strong><span>' + esc(from) + ' — ' + esc(to) + '</span></div>' +
+        '<div class="goal-time-track" dir="ltr"><span title="' + esc(from + ' — ' + to) + '" style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%"></span></div></div>';
     }).join('');
-    return '<div class="card"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span>' +
-      '<span class="count">اسحب الهدف إلى الأسبوع المناسب</span></div><div class="card-body">' +
-      '<div class="tl-grid">' + cells + blocks + '</div></div></div>';
+    return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span><span class="count">مدد فعلية بالتواريخ — يشمل السنوات المختلفة</span></div>' +
+      '<div class="card-body"><div class="goal-time-axis"><span>' + esc(minDate) + '</span><span>' + esc(maxDate) + '</span></div>' + lanes + '</div></div>';
   }
-  function bindGoalDnD() {
-    var grid = $('.tl-grid');
-    if (!grid) return;
-    var id = null;
-    $$('.tl-block').forEach(function (b) {
-      b.addEventListener('dragstart', function (e) { id = b.dataset.id; e.dataTransfer.setData('text/plain', id); });
-    });
-    $$('.tl-cell').forEach(function (c) {
-      c.addEventListener('dragover', function (e) { e.preventDefault(); c.classList.add('drop'); });
-      c.addEventListener('dragleave', function () { c.classList.remove('drop'); });
-      c.addEventListener('drop', function (e) {
-        e.preventDefault(); c.classList.remove('drop');
-        if (!id) return;
-        tryFn(function () { S.updateGoal(id, { week: Number(c.dataset.week) }); renderVision(); toast('تم تغيير موعد الهدف'); });
-        id = null;
-      });
-    });
-  }
-  function daysLabel(days) {
+  function bindGoalDnD() { /* أصبح التوزيع بتحرير نطاق التاريخ، لا بشبكة 12 أسبوعاً ثابتة. */ }
+    function daysLabel(days) {
     var arr = String(days || '').split(',').map(Number).filter(function (x) { return x >= 0 && x <= 6; });
     return arr.length ? arr.map(function (x) { return S.WEEKDAYS[x]; }).join('، ') : 'كل يوم';
   }
@@ -422,7 +415,17 @@
     }).join('') + '</div></div>';
   }
   function pickedDays() {
-    return $$('input[name="days"]:checked').map(function (x) { return x.value; }).join(',');
+    return $('input[name="days"]:checked').map(function (x) { return x.value; }).join(',');
+  }
+  function projectDaysPicker(selected) {
+    var values = String(selected || '').split(',').map(Number);
+    return '<div class="field"><label>أيام ظهور العادة (يُستخدم هذا الحقل عند اختيار نوع «عادة»)</label><div class="project-day-picker">' +
+      S.WEEKDAYS.map(function (name, i) {
+        return '<label><input type="checkbox" name="project-days" value="' + i + '"' + (values.indexOf(i) >= 0 ? ' checked' : '') + '> ' + esc(name) + '</label>';
+      }).join('') + '</div><p class="muted">تظهر العادة في الأيام المحددة فقط طوال مدة المشروع.</p></div>';
+  }
+  function pickedProjectDays() {
+    return $('input[name="project-days"]:checked').map(function (x) { return x.value; }).join(',');
   }
 
   function openValue(id) {
@@ -443,27 +446,32 @@
   function openGoal(id) {
     var g = id ? S.getGoals().find(function (x) { return String(x.id) === String(id); }) : null;
     var values = S.getValues();
+    var start = g ? g.start_date : S.todayStr();
+    var end = g ? g.end_date : S.addDays(start, 6);
     openModal(g ? 'تعديل الهدف' : 'هدف جديد',
       '<div class="field"><label>العنوان</label><input class="input" id="g-title" value="' + esc(g ? g.title : '') + '"></div>' +
       '<div class="field"><label>القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
         values.map(function (v) { return '<option value="' + v.id + '"' + (g && g.value_id === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
-      '<div class="field"><label>معيار الإنجاز</label><textarea class="input" id="g-measure" rows="2">' + esc(g ? g.measure : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>يبدأ في الأسبوع</label><input class="input" type="number" min="1" id="g-week" value="' + (g ? g.week : 1) + '"></div>' +
-      '<div class="field"><label>المدة (أسابيع)</label><input class="input" type="number" min="1" id="g-weeks" value="' + (g ? g.weeks : 1) + '"></div></div>' +
+      '<div class="field"><label>معيار قياس الإنجاز</label><textarea class="input" id="g-measure" rows="2">' + esc(g ? g.measure : '') + '</textarea></div>' +
+      '<div class="grid grid-2"><div class="field"><label>تاريخ البداية</label><input class="input" type="date" id="g-start" value="' + esc(start) + '"></div>' +
+      '<div class="field"><label>تاريخ النهاية</label><input class="input" type="date" id="g-end" value="' + esc(end) + '"></div></div>' +
+      '<p class="muted">يمكن أن يمتد الهدف لأي مدة، بما فيها عدة سنوات. يحدد النطاق الزمني مكانه ومدته في الجدول.</p>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoal(' + (g ? "'" + g.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveGoal(id) {
-    var title = $('#g-title').value.trim();
+    var title = $('#g-title').value.trim(), start = $('#g-start').value, end = $('#g-end').value;
     if (!title) return toast('اكتب عنوان الهدف', 'bad');
+    if (!start || !end || end < start) return toast('تحقق من تاريخ البداية والنهاية', 'bad');
+    var days = Math.max(1, Math.round((new Date(end + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / 86400000) + 1);
     var b = {
       title: title, value_id: $('#g-value').value || null, why: $('#g-why').value.trim(),
-      measure: $('#g-measure').value.trim(), week: $('#g-week').value, weeks: $('#g-weeks').value
+      measure: $('#g-measure').value.trim(), start_date: start, end_date: end, duration_days: days
     };
     tryFn(function () { if (id) S.updateGoal(id, b); else S.addGoal(b); closeModal(); renderVision(); });
   }
-  function archiveGoal(id) { confirmBox('أرشفة الهدف', 'ستُنقل كل بيانات الهدف إلى الأرشيف.', function () { tryFn(function () { S.archiveGoal(id); renderVision(); }); }); }
+    function archiveGoal(id) { confirmBox('أرشفة الهدف', 'ستُنقل كل بيانات الهدف إلى الأرشيف.', function () { tryFn(function () { S.archiveGoal(id); renderVision(); }); }); }
 
   function openHabit(id) {
     var h = id ? S.getHabits().find(function (x) { return String(x.id) === String(id); }) : null;
@@ -519,23 +527,42 @@
 
   function openChallenge(id) {
     var c = id ? S.getChallenges().find(function (x) { return String(x.id) === String(id); }) : null;
+    var options = {};
+    S.daily().tasks.forEach(function (t) {
+      var stableId = ['project', 'study', 'project_habit'].indexOf(t.source) >= 0 && t.src_id ? t.src_id : t.id;
+      options[String(stableId)] = { id: stableId, title: t.title };
+    });
+    S.getProjects().forEach(function (p) {
+      if (p.type === 'دراسة' || p.type === 'عادة') {
+        options[String(p.id)] = { id: p.id, title: p.name + (p.type === 'دراسة' ? ' — جلسة الدراسة' : ' — العادة المتكررة') };
+      }
+      (p.tasks || []).forEach(function (task) {
+        options[String(task.id)] = { id: task.id, title: p.name + ' — ' + task.title };
+      });
+    });
+    var taskOptions = Object.keys(options).map(function (key) { return options[key]; })
+      .sort(function (a, b) { return String(a.title).localeCompare(String(b.title), 'ar'); });
     openModal(c ? 'تعديل التحدي' : 'تحدٍ جديد',
-      '<div class="field"><label>العنوان</label><input class="input" id="c-title" value="' + esc(c ? c.title : '') + '"></div>' +
-      '<div class="field"><label>المهمة المرتبطة (اختياري)</label><input class="input" id="c-task" value="' + esc(c ? c.task_title : '') + '"></div>' +
-      '<div class="field"><label>المدة بالأيام</label><input class="input" type="number" min="1" id="c-days" value="' + (c ? c.days : 30) + '"></div>' +
+      '<div class="field"><label>عنوان التحدي</label><input class="input" id="c-title" value="' + esc(c ? c.title : '') + '"></div>' +
+      '<div class="field"><label>المهمة التي ترتبط بها الشارة</label><select class="input" id="c-task"><option value="">اختر المهمة المرتبطة</option>' +
+        taskOptions.map(function (t) {
+          return '<option value="' + esc(t.id) + '"' + (c && String(c.task_id || '') === String(t.id) ? ' selected' : '') + '>' + esc(t.title) + '</option>';
+        }).join('') + '</select><p class="muted">تبقى الشارة مرتبطة بنفس المهمة أو المشروع المتكرر، حتى عند توليد سجل يوم جديد.</p></div>' +
+      '<div class="field"><label>مدة التحدي بالأيام</label><input class="input" type="number" min="1" id="c-days" value="' + (c ? c.days : 30) + '"></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveChallenge(' + (c ? "'" + c.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveChallenge(id) {
-    var title = $('#c-title').value.trim();
+    var title = $('#c-title').value.trim(), taskId = $('#c-task').value;
     if (!title) return toast('اكتب عنوان التحدي', 'bad');
-    var b = { title: title, task_title: $('#c-task').value.trim(), days: $('#c-days').value };
+    if (!taskId) return toast('حدد المهمة المرتبطة بالتحدي', 'bad');
+    var b = { title: title, task_id: taskId, days: $('#c-days').value };
     tryFn(function () {
       if (id) S.updateChallenge(id, b); else S.addChallenge(b);
       closeModal(); if (state.page === 'today') renderToday(); if (state.page === 'vision') renderVision();
     });
   }
-  function toggleChallenge(id, done) {
+    function toggleChallenge(id, done) {
     tryFn(function () {
       S.toggleChallenge(id, done);
       if (state.page === 'vision') renderVision(); else renderToday();
@@ -592,12 +619,8 @@
     };
     return map[k] || map['عام'];
   }
-  var LIBRARY_TYPES = ['كتاب', 'فيديو', 'كورس'];
-  function todayWeekNo() {
-    /* رقم الأسبوع في السنة (1..52) — لمقارنة نافذة الهدف الأسبوعية */
-    var d = new Date(), start = new Date(d.getFullYear(), 0, 1);
-    return Math.min(52, Math.max(1, Math.ceil((((d - start) / 86400000) + start.getDay() + 1) / 7)));
-  }
+  /* المشاريع تبقى في قسم المشاريع؛ المكتبة تحفظ مصادر مستقلة مرتبطة بها عند الحاجة. */
+  var LIBRARY_TYPES = [];
   function projectFocusMinutes(pid) {
     var since = S.weekStart(S.todayStr());
     return S.getSessions(500).reduce(function (sum, s) {
@@ -606,9 +629,9 @@
   }
   /* نسخة منقولة من الأصل: بطاقات المشاريع مع تركيز الأسبوع والطابور والتركيز والتركيز الدقيق */
   function renderProjects() {
-    var all = S.getProjects().filter(function (p) { return LIBRARY_TYPES.indexOf(p.type) < 0; });
+    var all = S.getProjects();
     var goals = S.getGoals();
-    var nowWeek = todayWeekNo();
+    var today = S.todayStr();
     var activeAll = all.filter(function (p) { return !p.completed_at; });
     /* قاعدة التركيز: مشروع واحد فقط يظهر لكل هدف (الأول في الترتيب)، والبقية في طابور الانتظار
        وتظهر تلقائيًا عند إنجاز ما قبلها. المشاريع المستقلة بلا هدف تظهر كلها. */
@@ -622,15 +645,22 @@
     var pcard = function (p) {
       var pt = projectTypeInfo(p.type);
       var g = goals.find(function (x) { return String(x.id) === String(p.goal_id); });
-      var inWindow = g ? (nowWeek >= Number(g.week || 1) && nowWeek < Number(g.week || 1) + Math.max(1, Number(g.weeks || 1))) : true;
+      var goalStart = g && g.start_date ? g.start_date : '';
+      var goalEnd = g && g.end_date ? g.end_date : '';
+      var inWindow = !g || ((!goalStart || today >= goalStart) && (!goalEnd || today <= goalEnd));
+      var projectStart = p.start_date || '';
+      var projectEnd = p.duration > 0 && projectStart ? S.addDays(projectStart, p.duration - 1) : '';
+      var projectInWindow = (!projectStart || today >= projectStart) && (!projectEnd || today <= projectEnd);
       var remaining = (p.tasks || []).filter(function (t) { return !t.completed_at; }).length;
+      var taskSummary = p.type === 'عادة' ? 'عادة متكررة' : remaining + ' مهمة';
       var focus = projectFocusMinutes(p.id);
       var subText = p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز';
       var isMedia = p.type !== 'عام';
       var cover = isMedia && p.cover ? `<div class="pcard-cover"><img src="${esc(p.cover)}" alt="" loading="lazy" onerror="this.closest('.pcard-cover').style.display='none'"></div>` : '';
       var rating = p.rating > 0 ? `<span class="stars" title="${p.rating} من 5">${libStarsHTML(p.rating)}</span>` : '';
       var mediaMeta = (isMedia && (p.author || p.rating > 0)) ? `<div class="pcard-meta">${p.author ? `<span class="pcard-author">${pt.icon} ${esc(p.author)}</span>` : ''}${rating}</div>` : '';
-      var weekTag = g ? `أسبوع ${g.week}${Number(g.weeks) > 1 ? '-' + (Number(g.week) + Number(g.weeks) - 1) : ''}` : (p.duration ? `⏱ ${p.duration} يوم` : '');
+      var weekTag = p.type === 'عادة' ? ('أيام: ' + daysLabel(p.days)) : (g ? (goalStart + (goalEnd ? ' — ' + goalEnd : '')) :
+        (projectStart ? (projectStart + (projectEnd ? ' — ' + projectEnd : ' — مفتوح')) : (p.duration ? '⏱ ' + p.duration + ' يوم' : '')));
       return `
       <div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${esc(p.color) || '#B85C38'}" onclick="NoorApp.openProjectTasks('${p.id}')" title="اضغط للدخول إلى المشروع وتعديل مهامه">
         ${cover}
@@ -645,9 +675,9 @@
         <div class="pcard-tags">
           <span>
             <span class="chip ${p.type === 'كتاب' ? 'chip-blue' : (p.type === 'فيديو' ? 'chip-warn' : 'chip-gray')}">${pt.icon} ${esc(pt.title)}</span>
-            <span class="tag ${inWindow ? 'gold' : 'blue'}">${inWindow ? '🎯 تركيز هذا الأسبوع' : 'متابعة'}</span>
+            <span class="tag ${inWindow ? 'gold' : 'blue'}">${inWindow && projectInWindow ? 'ضمن المدة الزمنية' : (today < (projectStart || goalStart || today) ? 'لم يبدأ بعد' : 'خارج المدة')}</span>
             ${weekTag ? `<span class="tag gray">${weekTag}</span>` : ''}
-            <span class="tag gray">${remaining} مهمة</span>
+            <span class="tag gray">${esc(taskSummary)}</span>
             ${(p.library && p.library.length) ? `<span class="tag blue">📎 ${p.library.length} مصدر</span>` : ''}
             ${p.link ? `<a class="tag blue" href="${esc(p.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="فتح الرابط المباشر">🔗 رابط</a>` : ''}
           </span>
@@ -666,7 +696,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">المشاريع</h2>
-        <p class="page-sub">مشروع واحد فقط لكل هدف يظهر هنا — أنجز الحالي ليرتفع التالي تلقائيًا</p>
+        <p class="page-sub">تظهر أنواع المشاريع كلها هنا، ويُطبق تسلسل المشروع الواحد لكل هدف مع استثناءات التزامن المحددة.</p>
       </div>
       <button class="btn btn-lg" onclick="NoorApp.openProject()">+ مشروع جديد</button>
     </div>
@@ -736,7 +766,7 @@
             <button class="pt-check${t.completed_at ? ' done' : ''}" onclick="NoorApp.toggleProjectTask('${t.id}','${p.id}')" title="${t.completed_at ? 'إلغاء علامة الإنجاز' : 'وضع علامة صح — منجزة'}" aria-label="${t.completed_at ? 'إلغاء إنجاز المهمة' : 'إنجاز المهمة'}">${t.completed_at ? '✓' : ''}</button>
             <span class="item-type">${String(idx + 1)}</span>
             <span class="item-title">${esc(t.title)}</span>
-            <span class="item-meta">${t.completed_at ? 'منجزة' : 'بالتسلسل'}${t.desc ? ' · ' + esc(t.desc) : ''}</span>
+            <span class="item-meta">${t.completed_at ? 'منجزة' : 'بالتسلسل'}${t.times > 1 ? ' · تكرار ' + t.done_count + ' / ' + t.times : ''}${t.desc ? ' · ' + esc(t.desc) : ''}</span>
             <div class="item-actions">
               <button class="icon-btn" onclick="NoorApp.openProjectTask('${p.id}','${t.id}')" title="تعديل">✎</button>
               <button class="icon-btn danger" onclick="NoorApp.archiveProjectTaskFromModal('${t.id}','${p.id}')" title="أرشفة">✕</button>
@@ -913,8 +943,10 @@
       '<div class="field"><label>الهدف</label><select class="input" id="p-goal"><option value="">بدون هدف</option>' +
         goals.map(function (g) { return '<option value="' + g.id + '"' + (p && p.goal_id === g.id ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="field"><label>ملاحظات المشروع نفسه</label><textarea class="input" id="p-notes" rows="3">' + esc(p ? p.notes : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div>' +
-      '<div class="field"><label>طريقة الظهور</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div></div>' +
+      projectDaysPicker(p ? p.days : '') +
+      '<div class="grid grid-2"><div class="field"><label>تاريخ بداية المشروع</label><input class="input" type="date" id="p-start" value="' + esc(p ? (p.start_date || S.todayStr()) : S.todayStr()) + '"></div><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div></div>' +
+      '<div class="field"><label>طريقة ظهور مشاريع الهدف</label><select class="input" id="p-flow"><option value="sequence"' + (p && p.flow === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (p && p.flow === 'parallel' ? ' selected' : '') + '>متزامن</option></select></div>' +
+
       '<div class="field"><label>رابط المشروع (فيديو/كورس/مصدر)</label><input class="input" id="p-link" value="' + esc(p ? p.link : '') + '" placeholder="https://..."></div>' +
       '<div class="field"><label>المواد الدراسية (إن كان مشروع دراسة)</label><input class="input" id="p-subjects" value="' + esc(p ? p.subjects : '') + '" placeholder="الرياضيات، الفيزياء"></div>' +
       '<div class="grid grid-2"><div class="field"><label>المؤلف / المتحدث</label><input class="input" id="p-author" value="' + esc(p ? (p.author || '') : '') + '"></div>' +
@@ -928,10 +960,15 @@
   function saveProject(id) {
     var name = $('#p-name').value.trim();
     if (!name) return toast('اكتب اسم المشروع', 'bad');
+    var projectType = $('#p-type').value;
+    var projectDays = pickedProjectDays();
+    var projectDuration = Number($('#p-duration').value || 0);
+    if (projectType === 'عادة' && !projectDays) return toast('حدد أيام ظهور العادة', 'bad');
+    if (projectType === 'عادة' && projectDuration < 1) return toast('حدد مدة تنتهي بعدها العادة', 'bad');
     var b = {
-      name: name, type: $('#p-type').value, goal_id: $('#p-goal').value || null,
+      name: name, type: projectType, goal_id: $('#p-goal').value || null,
       notes: $('#p-notes').value.trim(), color: $('#p-color').value,
-      duration: $('#p-duration').value, flow: $('#p-flow').value,
+      duration: projectDuration, start_date: $('#p-start').value, days: projectDays, flow: $('#p-flow').value,
       link: $('#p-link').value.trim(), subjects: $('#p-subjects').value.trim(),
       summary: $('#p-summary').value.trim(),
       author: $('#p-author') ? $('#p-author').value.trim() : '',
@@ -947,7 +984,7 @@
     openModal(t ? 'تعديل المهمة المتكررة' : 'مهمة متكررة',
       '<div class="field"><label>العنوان</label><input class="input" id="pt-title" value="' + esc(t ? t.title : '') + '"></div>' +
       '<div class="field"><label>الوصف</label><textarea class="input" id="pt-desc" rows="2">' + esc(t ? t.desc : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>عدد مرات الإنجاز المطلوبة</label><input class="input" type="number" min="1" id="pt-times" value="' + (t ? t.times : 1) + '"></div>' +
+      '<div class="grid grid-2"><div class="field"><label>عدد مرات الإنجاز المطلوبة خلال المشروع كله</label><input class="input" type="number" min="1" id="pt-times" value="' + (t ? t.times : 1) + '"></div>' +
       '<div class="field"><label>الظهور</label><select class="input" id="pt-mode"><option value="sequence"' + (t && t.mode === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (t && t.mode === 'parallel' ? ' selected' : '') + '>مستقل</option></select></div></div>' +
       dayPicker(t ? t.days : '') +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveProjectTask(\'' + projectId + '\',' + (t ? "'" + t.id + "'" : 'null') + ')">حفظ</button>' +
@@ -956,8 +993,10 @@
   function saveProjectTask(projectId, id) {
     var title = $('#pt-title').value.trim();
     if (!title) return toast('اكتب العنوان', 'bad');
+    var allowedDays = pickedDays();
+    if (!allowedDays) return toast('حدد يوماً واحداً على الأقل لظهور المهمة', 'bad');
     var b = {
-      title: title, desc: $('#pt-desc').value.trim(), days: pickedDays(),
+      title: title, desc: $('#pt-desc').value.trim(), days: allowedDays,
       times: $('#pt-times').value, mode: $('#pt-mode').value
     };
     tryFn(function () { if (id) S.updateProjectTask(id, b); else S.addProjectTask(projectId, b); if (state.page === 'projects' || state.page === 'today') { if (state.page === 'projects') renderProjects(); else renderToday(); } updateTop(); if (!$('#modalOverlay').classList.contains('hidden')) openProjectTasks(projectId); else closeModal(); });
@@ -1041,7 +1080,7 @@
 
   /* ================= المؤقت ================= */
   /* ================= المؤقت — بطاقة الفهرس: تبويبات + قرص حلقي + أزرار داكنة ================= */
-  var TIMER_TABS = [['pomodoro', 'بومودورو'], ['countdown', 'عد تنازلي'], ['alarm', 'منبه']];
+  var TIMER_TABS = [['pomodoro', 'بومودورو'], ['ninety', 'جلسة 90 دقيقة'], ['countdown', 'عد تنازلي'], ['alarm', 'منبه']];
   var TIMER_MODE_AR = {
     pomodoro: 'بومودورو', ninety: 'جلسة 90 دقيقة', countdown: 'عد تنازلي', alarm: 'منبه',
     short: 'استراحة قصيرة', long: 'استراحة طويلة'
@@ -1062,6 +1101,27 @@
       ? (project.study.find(function (x) { return String(x.id) === String(t.subjectId); }) || project.study[0]) : null;
     var dayTasks = S.daily().tasks.filter(function (x) { return !t.projectId || String(x.project_id) === String(t.projectId); });
     var todaySessions = S.getSessions(80).filter(function (x) { return x.date === S.todayStr(); });
+    var studyWorkspace = '';
+    if (subject) {
+      var subjectTasks = subject.tasks || [];
+      var subjectSources = subject.library || [];
+      studyWorkspace = '<div class="card timer-study-workspace"><div class="card-head"><h3 class="card-title">مادة الدراسة: ' + esc(subject.name) + '</h3><span class="count">' + subjectTasks.filter(function (x) { return x.done; }).length + ' / ' + subjectTasks.length + ' مهمة</span></div>' +
+        '<div class="card-body"><div class="timer-study-columns"><section><h4>مهام المادة</h4>' +
+        (subjectTasks.length ? subjectTasks.map(function (task) {
+          return '<div class="timer-study-task"><button class="task-check" ' + (task.done ? 'aria-label="منجزة"' : '') + ' onclick="NoorApp.toggleStudyTask(\'' + project.id + '\',\'' + subject.id + '\',\'' + task.id + '\')">' + (task.done ? '✓' : '') + '</button><span class="' + (task.done ? 'done' : '') + '">' + esc(task.title) + '</span></div>';
+        }).join('') : '<p class="muted">لا توجد مهام داخل هذه المادة.</p>') +
+        '</section><section><h4>مصادر المادة</h4>' +
+        (subjectSources.length ? subjectSources.map(function (source) {
+          return '<div class="timer-study-source"><span>' + esc(source.title) + ' <small>' + esc(source.kind || '') + '</small></span>' +
+            (source.link ? '<button class="btn btn-sm btn-ghost" onclick="NoorApp.openTimerResource(\'' + encodeURIComponent(source.link) + '\',\'' + encodeURIComponent(source.title) + '\')">فتح داخل المؤقت</button>' : '<span class="muted">لا يوجد رابط</span>') + '</div>';
+        }).join('') : '<p class="muted">اربط مصادر من المكتبة بهذه المادة لتظهر هنا.</p>') +
+        '</section></div></div></div>';
+    } else if (project && project.library && project.library.length) {
+      studyWorkspace = '<div class="card timer-study-workspace"><div class="card-head"><h3 class="card-title">مصادر المشروع</h3><span class="count">' + project.library.length + ' مصدر</span></div><div class="card-body">' +
+        project.library.map(function (source) { return '<div class="timer-study-source"><span>' + esc(source.title) + ' <small>' + esc(source.kind || '') + '</small></span>' +
+          (source.link ? '<button class="btn btn-sm btn-ghost" onclick="NoorApp.openTimerResource(\'' + encodeURIComponent(source.link) + '\',\'' + encodeURIComponent(source.title) + '\')">فتح داخل المؤقت</button>' : '<span class="muted">لا يوجد رابط</span>') + '</div>'; }).join('') +
+        '</div></div>';
+    }
     var startLabel = t.running ? 'إيقاف مؤقت' : ((t.left > 0 && t.left < t.total) ? 'متابعة' : (t.mode === 'alarm' ? 'تفعيل المنبه' : 'ابدأ'));
     var cycles = [1, 2, 3, 4];
     $('#content').innerHTML = `
@@ -1075,8 +1135,8 @@
             </div>
             <div class="timer-stage mode-${stageMode}${t.running ? ' running' : ''}" id="timer-stage">
               <svg viewBox="0 0 100 100" aria-hidden="true">
-                <circle class="ring-bg" cx="50" cy="50" r="44"></circle>
-                <circle class="ring-fill" id="timer-ring" cx="50" cy="50" r="44"></circle>
+                <circle class="ring-bg" cx="50" cy="50" r="41.5"></circle>
+                <circle class="ring-fill" id="timer-ring" cx="50" cy="50" r="41.5"></circle>
               </svg>
               <div class="timer-display" id="timer-display">${clock(t.left)}</div>
             </div>
@@ -1132,10 +1192,22 @@
               }).join('')}</div>` : '<div class="empty-box"><strong>لا مهام لهذا المشروع اليوم</strong><p>أضف مهمة أو اختر مشروعاً آخر.</p></div>'}
             </div>
           </div>
+          ${studyWorkspace}
         </div>
       </div>`;
     startTimerTicking();
     updateTimerRing();
+  }
+  function openTimerResource(encodedUrl, encodedTitle) {
+    var url = '', title = '';
+    try { url = decodeURIComponent(encodedUrl || ''); title = decodeURIComponent(encodedTitle || 'المصدر'); }
+    catch (e) { return toast('تعذر قراءة رابط المصدر', 'bad'); }
+    if (!/^https?:\/\//i.test(url)) return toast('رابط المصدر غير صالح', 'bad');
+    var mediaUrl = url;
+    var yt = libYtId(url);
+    if (yt) mediaUrl = 'https://www.youtube.com/embed/' + yt + '?rel=0';
+    openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + esc(mediaUrl) + '" title="' + esc(title) + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+      '<p class="muted">إذا منع الموقع العرض داخل نور، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + esc(url) + '" target="_blank" rel="noopener">فتح المصدر خارج نور</a>');
   }
   function timerPrimary() {
     var t = state.timer;
@@ -1156,7 +1228,7 @@
     var stage = $('#timer-stage'), ring = $('#timer-ring'), t = state.timer;
     if (!stage || !ring || !t.total) return;
     var remain = Math.max(0, Math.min(1, t.left / t.total));
-    var circumference = 2 * Math.PI * 44;
+    var circumference = 2 * Math.PI * 41.5;
     ring.style.strokeDasharray = circumference.toFixed(1);
     ring.style.strokeDashoffset = (circumference * (1 - remain)).toFixed(1);
     var modeClass = t.mode === 'short' ? 'short_break' : t.mode === 'long' ? 'long_break' : t.mode;
@@ -1284,6 +1356,22 @@
   function cardHead(icon, title, sub, chip) {
     return '<div class="card-head"><div class="pcard-top"><span class="item-ic">' + icon + '</span><div class="item-body"><h3 class="item-title">' + title + '</h3>' + (sub ? '<div class="item-sub">' + sub + '</div>' : '') + '</div></div>' + (chip ? '<span class="chip chip-gray">' + chip + '</span>' : '') + '</div>';
   }
+  function compareCustomStats() {
+    var fromA = $('#compare-a-from').value, toA = $('#compare-a-to').value;
+    var fromB = $('#compare-b-from').value, toB = $('#compare-b-to').value;
+    tryFn(function () {
+      var result = S.compareRanges(fromA, toA, fromB, toB);
+      var a = result.a, b = result.b;
+      var delta = a.pct - b.pct;
+      var minutesDelta = a.minutes - b.minutes;
+      $('#customCompareResult').innerHTML =
+        '<div class="custom-compare-grid">' +
+          '<div><span class="muted">الفترة الأولى</span><strong>' + esc(a.from) + ' — ' + esc(a.to) + '</strong><b>' + a.pct + '%</b><span>' + a.done + ' / ' + a.total + ' مهام · ' + a.minutes + ' دقيقة · ' + a.sessions + ' جلسة</span></div>' +
+          '<div><span class="muted">الفترة الثانية</span><strong>' + esc(b.from) + ' — ' + esc(b.to) + '</strong><b>' + b.pct + '%</b><span>' + b.done + ' / ' + b.total + ' مهام · ' + b.minutes + ' دقيقة · ' + b.sessions + ' جلسة</span></div>' +
+        '</div><div class="custom-compare-delta">فرق الإنجاز: ' + (delta > 0 ? '+' : '') + delta + ' نقطة مئوية · فرق وقت التركيز: ' +
+        (minutesDelta > 0 ? '+' : '') + minutesDelta + ' دقيقة</div>';
+    });
+  }
   function renderStats() {
     var st = S.stats(), s = S.getSettings(), max = Math.max(1, st.weekMinutes, st.weeklyTarget);
     var dailyTarget = Math.max(1, Math.round(st.weeklyTarget / 7));
@@ -1310,12 +1398,16 @@
       '<tr><td>تجارب موثقة</td><td>' + st.learning.experiences + '</td></tr>' +
       '<tr><td>ملخصات مشاريع</td><td>' + st.learning.summaries + '</td></tr>' +
       '<tr><td>أفكار ومعرفة</td><td>' + (st.learning.ideas + st.learning.knowledge) + '</td></tr>';
-    var snapshots = S.getSnapshots().slice(0, 8).map(function (x) {
+    var snapshots = S.getSnapshots().map(function (x) {
       return '<tr><td>' + esc(x.date) + '</td><td>' + x.stats.done + ' / ' + x.stats.total + '</td>' +
         '<td>' + x.stats.pct + '%</td><td>' + x.stats.minutes + ' د</td></tr>';
     }).join('') || '<tr><td colspan="4" class="muted">لا توجد لقطات تاريخية بعد. تُحفظ تلقائياً عند فتح الإحصائيات.</td></tr>';
     var weekPct = Math.min(100, Math.round(st.weekMinutes / Math.max(1, st.weeklyTarget) * 100));
     var dayPct = Math.max(0, Math.min(100, Number(st.today.pct) || 0));
+    var compareEndA = S.todayStr();
+    var compareStartA = S.weekStart(compareEndA);
+    var compareStartB = S.addDays(compareStartA, -7);
+    var compareEndB = S.addDays(compareEndA, -7);
 
     $('#content').innerHTML = `
       <div class="page-head">
@@ -1367,12 +1459,25 @@
       </div>
 
       <div class="card">
-        ${cardHead('🎯', 'إحصائيات الأهداف', 'مدة كل هدف وتقييماته وتغيره', '')}
+        ${cardHead('🗓', 'مقارنة فترتين مخصصتين', 'حدد تاريخ بداية ونهاية لكل فترة وقارن الإنجاز والوقت', '')}
+        <div class="card-body">
+          <div class="grid grid-2 custom-compare-fields">
+            <div class="field"><label>بداية الفترة الأولى</label><input class="input" type="date" id="compare-a-from" value="${compareStartA}"></div>
+            <div class="field"><label>نهاية الفترة الأولى</label><input class="input" type="date" id="compare-a-to" value="${compareEndA}"></div>
+            <div class="field"><label>بداية الفترة الثانية</label><input class="input" type="date" id="compare-b-from" value="${compareStartB}"></div>
+            <div class="field"><label>نهاية الفترة الثانية</label><input class="input" type="date" id="compare-b-to" value="${compareEndB}"></div>
+          </div>
+          <div class="meta-line"><button class="btn" onclick="NoorApp.compareCustomStats()">قارن الفترتين</button></div>
+          <div id="customCompareResult" class="custom-compare-result" aria-live="polite"><p class="muted">اختر الفترتين واضغط «قارن الفترتين» لعرض الفرق الفعلي بينهما.</p></div>
+        </div>
+      </div>
+
+      <div class="card">\n        ${cardHead('🎯', 'إحصائيات الأهداف', 'مدد الأهداف وتقييماتها وتغيرها', '')}
         <div class="card-body">
           <table>
             <tr><th>الهدف</th><th>المدة</th><th>التقييمات</th><th>التغير</th></tr>
             ${st.goals.map(function (g) {
-              return '<tr><td>' + esc(g.title) + '</td><td>' + g.weeks + ' أسبوع من ' + g.start_week + '</td><td>' + g.evals + '</td>' +
+              return '<tr><td>' + esc(g.title) + '</td><td>' + esc(g.start_date) + ' — ' + esc(g.end_date) + ' (' + g.duration_days + ' يوم)</td><td>' + g.evals + '</td>' +
                 '<td>' + (g.delta == null ? '—' : (g.delta >= 0 ? '+' : '') + g.delta + '%') + '</td></tr>';
             }).join('') || '<tr><td colspan="4" class="muted">لا توجد أهداف بعد.</td></tr>'}
           </table>
@@ -1383,7 +1488,7 @@
         ${cardHead('📁', 'إحصائيات المشاريع والوقت', 'المهام المنجزة ودقائق التركيز لكل مشروع', '')}
         <div class="card-body">
           <table>
-            <tr><th>المشروع</th><th>النوع</th><th>المهام المنجزة</th><th>الوقت</th></tr>
+            <tr><th>المشروع</th><th>النوع</th><th>المهام (ومنها الدراسة)</th><th>الوقت الفعلي</th></tr>
             ${st.byProject.map(function (p) {
               return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.type) + '</td><td>' + p.done + ' / ' + p.tasks + '</td><td>' + p.minutes + ' د</td></tr>';
             }).join('') || '<tr><td colspan="4" class="muted">لا توجد مشاريع بعد.</td></tr>'}
@@ -1501,6 +1606,14 @@
       }).join('') + '</div>';
 
     html += entries.length ? entries.map(function (j) {
+      var relatedRecords = j.type === 'يومية' ? S.getJournal('', j.space || 'وعي ذاتي').filter(function (record) {
+        return record.source === 'journal' && record.date === j.date &&
+          ['مشاعر', 'قرار', 'فكرة', 'معرفة'].indexOf(record.type) >= 0;
+      }) : [];
+      var relatedHtml = relatedRecords.length ? '<div class="journal-linked-records"><strong>سجلات مرتبطة بهذا اليوم</strong>' +
+        relatedRecords.map(function (record) {
+          return '<button class="journal-linked-record" onclick="NoorApp.filterJournal(\'' + esc(record.type) + '\')"><span class="chip">' + esc(record.type) + '</span><span>' + esc(record.title || record.type) + '</span><small>سجل أصلي مرتبط بالتاريخ نفسه</small></button>';
+        }).join('') + '</div>' : '';
       return '<div class="card"><div class="card-head"><span class="card-title">' + esc(j.title || j.type) + '</span>' +
         '<span class="chip">' + esc(j.type) + '</span></div><div class="card-body">' +
         '<div class="muted">' + esc(S.fmtDateAr(j.date)) + (j.space ? ' — ' + esc(j.space) : '') +
@@ -1509,8 +1622,8 @@
         (j.tags ? '<div class="meta-line" style="margin-top:6px">' + String(j.tags).split(',').map(function (x) {
           return '<span class="chip chip-auto">' + esc(x.trim()) + '</span>';
         }).join('') + '</div>' : '') +
-        '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' +
-        '<div style="margin-top:12px"><button class="btn btn-sm btn-danger" onclick="NoorApp.deleteJournal(\'' + j.id + '\')">حذف</button></div>' +
+        '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' + relatedHtml +
+        '<div style="margin-top:12px"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
         '</div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد تدوينات</strong><p>سجل يومك، مشاعرك، قراراتك، وأفكارك.</p></div>';
     $('#content').innerHTML = html;
@@ -1546,6 +1659,7 @@
   function filterJournal(type) { state.journalFilter = type; renderJournal(); }
   function filterJournalSpace(space) { state.journalSpace = space; renderJournal(); }
   function deleteJournal(id) { confirmBox('حذف التدوينة', 'سيُحذف السجل نهائيًا.', function () { tryFn(function () { S.deleteJournal(id); renderJournal(); }); }); }
+  function archiveJournal(id) { confirmBox('أرشفة التدوينة', 'ستبقى محفوظة ويمكن استعادتها من الأرشيف.', function () { tryFn(function () { S.archiveJournal(id); renderJournal(); renderArchive(); }); }); }
   function openCaptureList() {
     var caps = S.getCaptures();
     var dests = ['فكرة','مهمة','تجربة','مشروع','معلومة','مشاعر'];
@@ -1586,15 +1700,9 @@
       project_ids: [], completed_at: p.completed_at || null, _project: true
     };
   }
-  function libItemsAll() {
-    var projItems = S.getProjects().filter(function (p) { return LIBRARY_TYPES.indexOf(p.type) >= 0; }).map(projectAsLibItem);
-    return S.getLibrary().concat(projItems);
-  }
+  function libItemsAll() { return S.getLibrary(); }
   function libFindAny(id) {
-    var l = S.getLibrary().find(function (x) { return String(x.id) === String(id); });
-    if (l) return l;
-    var p = S.getProjects().find(function (x) { return String(x.id) === String(id) && LIBRARY_TYPES.indexOf(x.type) >= 0; });
-    return p ? projectAsLibItem(p) : null;
+    return S.getLibrary().find(function (x) { return String(x.id) === String(id); }) || null;
   }
   function libSectionOf(kind) {
     return kind === 'مرجع' ? 'مقال' : (LIB_SECTIONS.some(function (s) { return s.key === kind; }) ? kind : 'مقال');
@@ -1759,7 +1867,7 @@
       closeModal(); renderLibrary(); toast(id ? 'تم حفظ التعديلات' : 'أُضيف إلى المكتبة');
     });
   }
-  function deleteLibrary(id) { confirmBox('حذف المصدر', 'سيُحذف من المكتبة.', function () { tryFn(function () { S.deleteLibrary(id); renderLibrary(); }); }); }
+  function deleteLibrary(id) { confirmBox('أرشفة المصدر', 'سيُنقل المصدر إلى الأرشيف ويمكن استعادته لاحقاً.', function () { tryFn(function () { S.archiveLibrary(id); renderLibrary(); renderArchive(); }); }); }
 
   /* نافذة القراءة/المشاهدة المعزولة: غلاف + تفاصيل + مشغل PDF/يوتيوب + زر الإنجاز */
   function openLibReader(id) {
@@ -1790,7 +1898,8 @@
             ${l.link ? `<a class="btn btn-xs btn-ghost" href="${esc(l.link)}" target="_blank" rel="noopener">🔗 فتح الرابط الأصلي</a>` : ''}
             ${l._project ? `<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProjectTasks('${l.id}')">📋 مهام المشروع</button>` : ''}
             <button class="btn btn-xs ${l.completed_at ? '' : 'btn-success'}" onclick="NoorApp.toggleLibraryComplete('${l.id}')">${l.completed_at ? '↺ إلغاء الإنجاز' : '✓ إنجاز'}</button>
-            <button class="btn btn-xs" onclick="${l._project ? `NoorApp.openProject('${l.id}')` : `NoorApp.openLibrary('${l.id}')`}">✎ تعديل</button>
+            <button class="btn btn-xs" onclick="NoorApp.openLibrary('${l.id}')">✎ تعديل</button>
+            <button class="btn btn-xs btn-ghost" onclick="NoorApp.deleteLibrary('${l.id}')">أرشفة</button>
           </div>
         </div>
       </div>
@@ -1835,7 +1944,7 @@
         var g = goals.find(function (x) { return String(x.id) === String(e.goal_id); });
         return '<div class="card experience"><div class="card-head"><span class="card-title">' + esc(e.title) + '</span>' +
           '<span class="chip">' + esc(e.category) + '</span></div><div class="card-body">' +
-          '<div class="muted">' + (g ? 'هدف: ' + esc(g.title) : 'تجربة مستقلة') +
+          '<div class="muted">' + (e.record_source === 'journal' ? 'مرجع إلى السجل الأصلي في الوعي الذاتي' : (g ? 'هدف: ' + esc(g.title) : 'تجربة مستقلة')) +
           (e.tags ? ' — ' + esc(e.tags) : '') + '</div>' +
           '<p style="margin-top:10px">' + nl2br(e.body) + '</p>' +
           '<button class="btn btn-sm btn-danger" style="margin-top:10px" onclick="NoorApp.archiveExperience(\'' + e.id + '\')">أرشفة</button>' +
@@ -1874,10 +1983,17 @@
 
   /* ================= الأرشيف ================= */
   /* ================= الأرشيف — صفوف بطاقة الفهرس ================= */
+  function restoreArchived(type, id) {
+    tryFn(function () {
+      S.restoreArchived(type, id);
+      renderArchive();
+      toast('تمت استعادة العنصر');
+    });
+  }
   function renderArchive() {
     var items = S.getArchive();
     var iconOf = function (t) {
-      return t === 'مشروع' ? '📁' : (t === 'عادة' ? '🔁' : (t === 'تدوينة' ? '📓' : (t === 'تجربة' ? '🧪' : ((t === 'مصدر' || t === 'مكتبة') ? '📚' : '✓'))));
+      return t === 'مشروع' ? '📁' : (t === 'عادة' ? '🔁' : (t === 'تدوينة' ? '📓' : (t === 'تجربة' ? '🧪' : (t === 'مصدر' ? '📚' : (t === 'مهمة مشروع' ? '✓' : '□')))));
     };
     var rows = items.map(function (x) {
       return '<div class="card archive-row">' +
@@ -1886,20 +2002,22 @@
           '<div class="item-body"><h4 class="item-title">' + esc(x.title) + '</h4>' +
           '<span class="item-sub">' + esc(S.fmtDateAr(String(x.date).slice(0, 10))) + '</span></div>' +
           '<span class="chip chip-gray">' + esc(x.type) + '</span>' +
+          '<button class="btn btn-sm btn-ghost" onclick="NoorApp.restoreArchived(\'' + esc(x.type) + '\',\'' + esc(x.id) + '\')">استعادة</button>' +
         '</div>' +
       '</div>';
     }).join('');
     $('#content').innerHTML = '<div class="page-head"><div><h2 class="page-title">الأرشيف</h2>' +
-      '<p class="page-sub">سجل كل ما أنجزته أو أرشفته — لا شيء يضيع.</p></div>' +
+      '<p class="page-sub">العناصر المؤرشفة من النظام — يمكنك استعادتها دون إعادة إدخالها.</p></div>' +
       '<button class="btn btn-ghost" onclick="NoorApp.exportData()">تصدير البيانات</button></div>' +
-      (items.length ? '<div class="archive-list">' + rows + '</div>'
-        : '<div class="card"><div class="empty"><div class="e-ic">🗄</div><p>الأرشيف فارغ — ستظهر هنا العناصر المؤرشفة.</p></div></div>');
+      (items.length ? '<div class="archive-list">' + rows + '</div>' :
+        '<div class="card"><div class="empty"><div class="e-ic">🗄</div><p>الأرشيف فارغ — ستظهر هنا العناصر التي تؤرشفها.</p></div></div>');
   }
-  /* ================= الإعدادات ================= */
+    /* ================= الإعدادات ================= */
   function openSettings() {
     var s = S.getSettings();
     openModal('الإعدادات',
       '<div class="grid grid-2">' +
+        '<div class="field"><label>بداية خطة نور</label><input class="input" type="date" id="s-plan-start" value="' + (s.plan_start || S.todayStr()) + '"></div>' +
         '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + s.daily_threshold + '"></div>' +
         '<div class="field"><label>هدف المكافأة (%)</label><input class="input" type="number" id="s-reward" value="' + s.reward_threshold + '"></div>' +
         '<div class="field"><label>هدف الوقت يوميًا (د)</label><input class="input" type="number" id="s-dmin" value="' + s.daily_target_min + '"></div>' +
@@ -1933,7 +2051,7 @@
         daily_target_min: $('#s-dmin').value, weekly_target_min: $('#s-wmin').value,
         focus_min: $('#s-focus').value, session_90_min: $('#s-90').value,
         alarm_min: $('#s-alarm').value, parallel_projects: $('#s-parallel').value,
-        rest_day: $('#s-rest').value, cycle_start: $('#s-cycle').value, barrier_cycle: $('#s-bcycle').value,
+        rest_day: $('#s-rest').value, cycle_start: $('#s-cycle').value, plan_start: $('#s-plan-start').value, barrier_cycle: $('#s-bcycle').value,
         short_break_min: $('#s-short').value,
         long_break_min: $('#s-long').value, cycles_per_long: $('#s-cycles').value,
         barrier_limit: $('#s-barrier').value
@@ -2088,10 +2206,10 @@
     timerStart: timerStart, timerPause: timerPause, timerReset: timerReset, timerMode: timerMode,
     timerStop: timerStop, timerPrimary: timerPrimary, timerSetMinutes: timerSetMinutes,
     timerProjectChanged: timerProjectChanged, timerTaskChanged: timerTaskChanged,
-    timerSubjectChanged: timerSubjectChanged,
-    openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire,
+    timerSubjectChanged: timerSubjectChanged, openTimerResource: openTimerResource,
+    openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire, compareCustomStats: compareCustomStats,
     openJournal: openJournal, saveJournal: saveJournal, filterJournal: filterJournal,
-    deleteJournal: deleteJournal, openCaptureList: openCaptureList, convertCapture: convertCapture,
+    deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, convertCapture: convertCapture,
     filterJournalSpace: filterJournalSpace,
     openLibrary: openLibrary, saveLibrary: saveLibrary, deleteLibrary: deleteLibrary,
     openLibReader: openLibReader, toggleLibraryComplete: toggleLibraryComplete, libFilter: libFilter,

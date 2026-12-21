@@ -724,12 +724,9 @@
       var count = Math.max(0, num(projectTask.repeat_done, num(projectTask.done_count, 0)));
       projectTask.repeat_done = nextDone ? Math.min(required, count + 1) : Math.max(0, count - 1);
       projectTask.done_count = projectTask.repeat_done;
-      projectTask.completed_at = projectTaskCompleted(projectTask) ? (projectTask.completed_at || now()) : null;
-      db.tasks.forEach(function (row) {
-        if (row.source === 'project' && String(row.src_id) === String(projectTask.id) && !nextDone && row !== t && !row.done) {
-          row.archived_at = row.archived_at || null;
-        }
-      });
+      var requiredStepsComplete = projectTask.subtasks_required === false || requiredSubtasksComplete(projectTask.subtasks || []);
+      projectTask.completed_at = projectTask.repeat_done >= required && requiredStepsComplete
+        ? (projectTask.completed_at || now()) : null;
       syncProjectCompletion(projectTask.project_id);
     }
     if (t.source === 'barrier') setBarrierProgress(id, nextDone);
@@ -982,13 +979,13 @@
     if (!t) throw new Error('المهمة غير موجودة');
     if (!t.completed_at) {
       var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
+      if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) {
+        throw new Error('أكمل الخطوات الفرعية المطلوبة أولاً');
+      }
       var currentCount = projectTaskDone(id);
       if (currentCount < requiredCount) {
         t.repeat_done = requiredCount;
         t.done_count = requiredCount;
-      }
-      if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) {
-        throw new Error('أكمل الخطوات الفرعية المطلوبة أولاً');
       }
       t.completed_at = now();
     } else {

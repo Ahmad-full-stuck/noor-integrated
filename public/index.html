@@ -5,9 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>نور | النظام المتكامل</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ctext x='32' y='46' font-size='42' font-family='serif' font-weight='700' text-anchor='middle' fill='%23F4F4F0'%3E%D9%86%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=19">
+  <link rel="stylesheet" href="css/auth.css?v=1">
+  <script>document.documentElement.classList.add("noor-auth-required");</script>
 </head>
 <body>
+
+<!-- بوابة الخزنة المشفّرة -->
+<section class="noor-lock" id="noorLock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <div class="noor-lock__card" id="lockCard">
+    <div class="noor-lock__brand">
+      <span class="noor-lock__mark" aria-hidden="true">ن</span>
+      <h1 class="noor-lock__title" id="lockTitle">تهيئة خزنتك الخاصة</h1>
+      <p class="noor-lock__sub" id="lockSub">مساحة خاصة للتخطيط والعمل والمعرفة.</p>
+    </div>
+    <div class="noor-auth-badge"><span class="noor-auth-dot"></span><span id="lockMode">اتصال آمن ومشفّر</span></div>
+    <form class="noor-lock__form" id="lockForm" autocomplete="on">
+      <div class="field">
+        <label class="noor-lock__label" for="lockEmail">البريد الإلكتروني</label>
+        <input class="noor-lock__input" id="lockEmail" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" maxlength="254" required>
+      </div>
+      <div class="field">
+        <label class="noor-lock__label" for="lockInput" id="lockPasswordLabel">كلمة المرور</label>
+        <input class="noor-lock__input" id="lockInput" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور" minlength="1" maxlength="128" required>
+      </div>
+      <div class="field" id="lockConfirmWrap" hidden>
+        <label class="noor-lock__label" for="lockConfirm">تأكيد كلمة المرور</label>
+        <input class="noor-lock__input" id="lockConfirm" type="password" autocomplete="new-password" placeholder="أعد كتابة عبارة المرور" minlength="14" maxlength="128">
+      </div>
+      <p class="noor-lock__msg" id="lockMsg" role="status" aria-live="polite" hidden></p>
+      <button class="noor-lock__btn" id="lockSubmit" type="submit">دخول آمن</button>
+    </form>
+    <div class="noor-lock__security-note">
+      <span class="noor-lock__security-icon" aria-hidden="true">◈</span>
+      <p id="lockHint">يُفك مفتاح التشفير داخل جهازك ولا يُحفظ مكشوفاً.</p>
+    </div>
+  </div>
+</section>
+
 
 <div class="app">
 
@@ -101,6 +136,15 @@
       <div class="header-right">
         <div class="workspace-date" id="top-date"></div>
         <div class="clock" id="top-clock"></div>
+        
+<div class="noor-account-control" id="noor-account-control" hidden>
+  <button class="noor-account-button" id="noor-account-button" type="button">◈ حسابي <span aria-hidden="true">⌄</span></button>
+  <div class="noor-account-menu" id="noor-account-menu" hidden>
+    <div class="noor-account-email" id="noor-account-email"></div>
+    <button id="noor-change-password" type="button">تغيير كلمة المرور</button>
+    <button id="noor-logout" type="button">قفل الخزنة والخروج</button>
+  </div>
+</div>
         <div class="fab-wrap" id="fabWrap">
           <div class="fab-menu" id="fabMenu"></div>
           <button class="fab" id="fabMain" onclick="NoorApp.toggleFab()" title="إضافة سريعة" aria-expanded="false">
@@ -142,9 +186,34 @@
   </div>
 </div>
 
+
+<dialog id="noor-security-dialog">
+  <form method="dialog" class="noor-security-inner" id="noor-password-form" novalidate>
+    <div class="noor-security-title">تغيير كلمة المرور</div>
+    <p class="noor-security-desc">تُستخدم العبارة الجديدة لتغليف مفتاح تشفير بياناتك من جديد، دون كشف محتويات الخزنة.</p>
+    <div class="field"><label for="noor-current-password">كلمة المرور الحالية</label><input id="noor-current-password" type="password" autocomplete="current-password" required></div>
+    <div class="field"><label for="noor-new-password">كلمة المرور الجديدة</label><input id="noor-new-password" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></div>
+    <div class="field"><label for="noor-confirm-password">تأكيد كلمة المرور الجديدة</label><input id="noor-confirm-password" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></div>
+    <p class="noor-security-status" id="noor-password-status" role="status" aria-live="polite"></p>
+    <div class="noor-security-actions"><button class="btn btn-ghost" id="noor-password-close" type="button">إلغاء</button><button class="btn" id="noor-password-submit" type="submit">حفظ العبارة الجديدة</button></div>
+  </form>
+</dialog>
+<dialog id="noor-conflict-dialog">
+  <div class="noor-security-inner">
+    <div class="noor-security-title">تعارض مزامنة — النسختان محفوظتان</div>
+    <p class="noor-security-desc">وجد نُور تعديلاً مختلفاً بين هذا الجهاز والخادم. لن تُستبدل أي نسخة بصمت. اختر النسخة التي تريد اعتمادها.</p>
+    <div class="noor-conflict-actions">
+      <button class="btn" id="noor-conflict-local" type="button">اعتماد نسخة هذا الجهاز</button>
+      <button class="btn btn-ghost" id="noor-conflict-server" type="button">اعتماد نسخة الخادم</button>
+      <button class="btn btn-ghost" id="noor-conflict-download" type="button">تنزيل النسخة المشفّرة لهذا الجهاز</button>
+    </div>
+    <p class="noor-security-desc">اعتماد نسخة الجهاز يستبدل النسخة السحابية الحالية عمداً. اعتماد نسخة الخادم يُبقي تعديل الجهاز في نسخته المشفّرة الاحتياطية.</p>
+  </div>
+</dialog>
+
 <div id="toasts"></div>
 
-<script src="js/store.js?v=15"></script>
-<script src="js/app.js?v=17"></script>
+<script src="js/security.js?v=1"></script>
+<script src="js/lock.js?v=1"></script>
 </body>
 </html>

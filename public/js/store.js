@@ -155,6 +155,7 @@
   var syncState = { ok: false, saved_at: null, pushing: null, pending: false, timer: null, listeners: [] };
 
   function apiAvailable() {
+    if (global.NOOR_CLOUD_MODE) return false;
     return typeof global.fetch === 'function' && global.location && /^https?:$/.test(global.location.protocol || '');
   }
   function hasUserData() {
@@ -206,6 +207,10 @@
     return syncState.pushing;
   }
   function schedulePush() {
+    if (global.NOOR_CLOUD_MODE) {
+      try { if (typeof global.NoorPersistHook === 'function') global.NoorPersistHook(); } catch (e) {}
+      return;
+    }
     if (!apiAvailable()) return;
     if (syncState.timer) clearTimeout(syncState.timer);
     syncState.timer = setTimeout(function () { syncState.timer = null; pushNow(); }, 200);
@@ -278,15 +283,16 @@
 
   /* ===== المهام اليومية ===== */
   function projectTaskDone(ptId) {
-    return db.tasks.filter(function (t) {
-      return t.source === 'project' && String(t.src_id) === String(ptId) && !t.archived_at;
-    }).reduce(function (sum, t) {
-      var need = Math.max(1, num(t.need, 1));
-      return sum + (num(t.done_count, 0) > 0 ? num(t.done_count, 0) : (t.done ? need : 0));
-    }, 0);
+    var pt = find(db.project_tasks, ptId);
+    return pt ? Math.max(0, num(pt.repeat_done, num(pt.done_count, 0))) : 0;
   }
   function projectTaskCompleted(pt) {
-    return !!(pt && (pt.completed_at || projectTaskDone(pt.id) >= Math.max(1, num(pt.times, 1))));
+    if (!pt) return false;
+    var repeatRequired = Math.max(1, num(pt.times, num(pt.repeat_required, 1)));
+    var repeatsDone = projectTaskDone(pt.id);
+    var stepsComplete = pt.subtasks_required === false || pt.subtasks_required === 0 ||
+      pt.subtasks_required === '0' || requiredSubtasksComplete(pt.subtasks || []);
+    return !!(pt.completed_at || (repeatsDone >= repeatRequired && stepsComplete));
   }
   function projectInDateRange(p, date) {
     var start = String(p.start_date || p.created_at || date).slice(0, 10);
@@ -436,6 +442,8 @@
             id: uid(), date: today, title: pt.title, desc: pt.desc || '',
             project_id: p.id, source: 'project', src_id: pt.id,
             need: 1, done_count: 0,
+            subs: normalizeSubs(pt.subtasks, pt.subtasks || []),
+            subs_mode: pt.subtasks_mode || 'sequence',
             done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
           });
           generated++;
@@ -513,7 +521,7 @@
           id: t.id, date: t.date, title: t.title, desc: t.desc || '',
           project_id: t.project_id || null, project_name: projectName(t.project_id),
           source: t.source || 'manual', src_id: t.src_id || null, done: !!t.done, carried: !!t.carried,
-          host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_source: t.subs_source || '',
+          host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_required: t.subs_required !== false, subs_source: t.subs_source || '',
           challenge: (db.challenges || []).find(function (c) {
             return !c.archived_at &&
               (String(c.task_id || '') === String(t.id) ||
@@ -525,16 +533,21 @@
           } : null,
           need: num(t.need, 1), done_count: num(t.done_count, 0),
           sort: t.sort || 0,
-          subs: (t.subs || []).map(function (s) {
-            return {
-              id: s.id, title: s.title, desc: s.desc || '', done: !!s.done,
-              source: s.source || '', optional: !!s.optional, sort: s.sort || 0,
-              locked: (t.subs_mode || 'sequence') === 'sequence' && !s.optional &&
-                (t.subs || []).some(function (prior) {
-                  return !prior.optional && (prior.sort || 0) < (s.sort || 0) && !prior.done;
-                })
-            };
-          })
+          subs: (function () {
+            var parentTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
+            var tree = normalizeSubs(parentTask ? parentTask.subtasks : t.subs, parentTask ? parentTask.subtasks : t.subs);
+            function markLocked(items, mode) {
+              return items.map(function (item, index) {
+                var priorBlocked = mode === 'sequence' && items.slice(0, index).some(function (prior) {
+                  return prior.required !== false && !subtaskComplete(prior);
+                });
+                item.locked = priorBlocked;
+                item.children = markLocked(item.children || [], item.children_mode || mode);
+                return item;
+              });
+            }
+            return markLocked(tree, parentTask ? (parentTask.subtasks_mode || 'sequence') : (t.subs_mode || 'sequence'));
+          })()
         };
       });
 
@@ -551,27 +564,99 @@
     };
   }
 
-  function normalizeSubs(v, existing, opts) {
-    opts = opts || {};
-    var old = Array.isArray(existing) ? existing : [];
-    function lines(x) {
-      if (Array.isArray(x)) return x.map(function (s) {
-        return { id: s.id, title: String(s.title || '').trim(), desc: s.desc, done: s.done, optional: !!s.optional };
-      }).filter(function (s) { return s.title; });
-      return String(x || '').split(/\r?\n/).map(function (s) { return s.trim(); })
-        .filter(Boolean).map(function (s) { return { title: s }; });
+  function subtaskRows(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value !== 'string') return [];
+    var raw = value.trim();
+    if (!raw) return [];
+    if (raw.charAt(0) === '[') {
+      try { var parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; } catch (_) {}
     }
-    var all = lines(v).concat(lines(opts.optional).map(function (s) { s.optional = true; return s; }));
-    if (!all.length) return [];
-    return all.map(function (s, i) {
-      var prev = (s.id && old.find(function (o) { return String(o.id) === String(s.id); })) || old.find(function (o) { return String(o.title || '').trim() === s.title; }) || {};
+    return raw.split(/\r?\n/).map(function (title) { return { title: title.trim() }; }).filter(function (x) { return x.title; });
+  }
+  function normalizeSubtaskTree(value, existing, depth) {
+    depth = depth || 0;
+    if (depth > 8) return [];
+    var incoming = subtaskRows(value);
+    var previous = Array.isArray(existing) ? existing : [];
+    return incoming.slice(0, 200).map(function (raw, index) {
+      if (typeof raw === 'string') raw = { title: raw };
+      if (!raw || typeof raw !== 'object') return null;
+      var title = String(raw.title || raw.name || '').trim();
+      if (!title) return null;
+      var prior = (raw.id && previous.find(function (x) { return String(x.id) === String(raw.id); })) ||
+        previous.find(function (x) { return String(x.title || '').trim() === title; }) || {};
+      var optional = raw.optional !== undefined ? !!raw.optional :
+        (raw.required !== undefined ? raw.required === false : !!prior.optional);
+      var required = raw.required !== undefined ? !!raw.required : !optional;
+      var children = raw.children !== undefined ? raw.children : (raw.subtasks !== undefined ? raw.subtasks : prior.children);
+      var sources = Array.isArray(raw.sources) ? raw.sources : (Array.isArray(prior.sources) ? prior.sources : []);
       return {
-        id: s.id || prev.id || uid(), title: s.title,
-        desc: s.desc !== undefined ? String(s.desc || '') : (prev.desc || ''),
-        done: s.done !== undefined ? !!s.done : !!prev.done,
-        source: opts.source || prev.source || '', optional: !!s.optional, sort: i + 1
+        id: String(raw.id || prior.id || uid()),
+        title: title,
+        desc: raw.desc !== undefined ? String(raw.desc || '') : String(prior.desc || ''),
+        done: raw.done !== undefined ? (raw.done ? 1 : 0) : (prior.done ? 1 : 0),
+        required: required,
+        optional: !required,
+        children_mode: String(raw.children_mode || prior.children_mode || 'sequence') === 'parallel' ? 'parallel' : 'sequence',
+        children: normalizeSubtaskTree(children, prior.children, depth + 1),
+        sources: sources.map(function (source) {
+          return { type: String(source.type || 'link'), title: String(source.title || ''), url: String(source.url || '') };
+        }).filter(function (source) { return source.title || source.url; }),
+        source: String(raw.source !== undefined ? raw.source : (prior.source || '')),
+        sort: index + 1
       };
+    }).filter(Boolean);
+  }
+  function normalizeSubs(value, existing, opts) {
+    opts = opts || {};
+    var base = value === undefined ? (existing || []) : subtaskRows(value);
+    var optional = opts.optional === undefined ? [] : subtaskRows(opts.optional).map(function (row) {
+      if (typeof row === 'string') row = { title: row };
+      return Object.assign({}, row, { optional: true, required: false });
     });
+    return normalizeSubtaskTree(base.concat(optional), existing, 0).map(function (row, index) {
+      if (opts.source && !row.source) row.source = String(opts.source);
+      row.sort = index + 1;
+      return row;
+    });
+  }
+  function subtaskComplete(item) {
+    return !!(item && item.done && requiredSubtasksComplete(item.children || []));
+  }
+  function requiredSubtasksComplete(list) {
+    return (Array.isArray(list) ? list : []).every(function (item) {
+      return item.required === false || item.optional || subtaskComplete(item);
+    });
+  }
+  function toggleSubtaskTree(list, id, done, mode) {
+    var items = Array.isArray(list) ? list : [];
+    var found = false;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (String(item.id) === String(id)) {
+        if (done && mode === 'sequence') {
+          for (var j = 0; j < i; j++) {
+            if (items[j].required !== false && !items[j].optional && !subtaskComplete(items[j])) {
+              throw new Error('أنجز الخطوة السابقة أولاً');
+            }
+          }
+          if (item.required !== false && !requiredSubtasksComplete(item.children || [])) {
+            throw new Error('أكمل الخطوات الداخلية المطلوبة أولاً');
+          }
+        }
+        item.done = done ? 1 : 0;
+        item.completed_at = done ? now() : null;
+        found = true;
+        break;
+      }
+      var childMode = item.children_mode || mode || 'sequence';
+      if (toggleSubtaskTree(item.children || [], id, done, childMode)) {
+        found = true;
+        break;
+      }
+    }
+    return found;
   }
   function addTask(b) {
     var title = String(b.title || '').trim();
@@ -590,33 +675,60 @@
   function updateTask(id, b) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    var parentProjectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     if (b.title !== undefined) t.title = String(b.title || '').trim() || t.title;
     if (b.desc !== undefined) t.desc = String(b.desc || '');
     if (b.project_id !== undefined) t.project_id = b.project_id ? String(b.project_id) : null;
     if (b.date !== undefined) t.date = b.date;
     if (b.subs !== undefined || b.optional_subs !== undefined) {
-      t.subs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,
+      var nextSubs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,
         { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode });
+      if (parentProjectTask) {
+        parentProjectTask.subtasks = nextSubs;
+        if (b.subs_mode !== undefined) parentProjectTask.subtasks_mode = b.subs_mode;
+        if (parentProjectTask.subtasks_required !== false && !requiredSubtasksComplete(nextSubs)) parentProjectTask.completed_at = null;
+        db.tasks.forEach(function (row) {
+          if (row.source === 'project' && String(row.src_id) === String(parentProjectTask.id)) {
+            row.subs = clone(nextSubs);
+            row.subs_mode = parentProjectTask.subtasks_mode || 'sequence';
+          }
+        });
+      } else t.subs = nextSubs;
     }
     if (b.subs_mode !== undefined) t.subs_mode = b.subs_mode;
     if (b.subs_source !== undefined) t.subs_source = String(b.subs_source || '');
+    if (parentProjectTask) {
+      if (b.title !== undefined) parentProjectTask.title = t.title;
+      if (b.desc !== undefined) parentProjectTask.desc = t.desc;
+    }
     save(); return clone(t);
   }
   function toggleTask(id, done) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    if (done && (t.subs || []).some(function (s) { return !s.optional && !s.done; })) {
+    var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
+    var requiredTree = projectTask ? projectTask.subtasks : t.subs;
+    var subtasksRequired = !projectTask || (projectTask.subtasks_required !== false && projectTask.subtasks_required !== 0 && projectTask.subtasks_required !== '0');
+    var wasDone = !!t.done, nextDone = !!done;
+    if (wasDone === nextDone) return clone(t);
+    if (nextDone && subtasksRequired && !requiredSubtasksComplete(requiredTree || [])) {
       throw new Error('أكمل جميع الخطوات الفرعية المطلوبة قبل إكمال المهمة الرئيسية');
     }
-    if (done && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
+    if (nextDone && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
       throw new Error('أكمل عدد مرات التنفيذ المطلوب أولاً');
     }
-    t.done = done ? 1 : 0;
-    if (t.source === 'project' && t.src_id) {
-      var parentTask = find(db.project_tasks, t.src_id);
-      if (parentTask) parentTask.completed_at = projectTaskCompleted(parentTask) ? (parentTask.completed_at || now()) : null;
+    t.done = nextDone ? 1 : 0;
+    if (projectTask) {
+      var required = Math.max(1, num(projectTask.times, num(projectTask.repeat_required, 1)));
+      var count = Math.max(0, num(projectTask.repeat_done, num(projectTask.done_count, 0)));
+      projectTask.repeat_done = nextDone ? Math.min(required, count + 1) : Math.max(0, count - 1);
+      projectTask.done_count = projectTask.repeat_done;
+      var requiredStepsComplete = projectTask.subtasks_required === false || requiredSubtasksComplete(projectTask.subtasks || []);
+      projectTask.completed_at = projectTask.repeat_done >= required && requiredStepsComplete
+        ? (projectTask.completed_at || now()) : null;
+      syncProjectCompletion(projectTask.project_id);
     }
-    if (t.source === 'barrier') setBarrierProgress(id, done);
+    if (t.source === 'barrier') setBarrierProgress(id, nextDone);
     save(); return clone(t);
   }
   function repeatTask(id) {
@@ -634,18 +746,30 @@
   function toggleSubtask(taskId, subId, done) {
     var t = find(db.tasks, taskId);
     if (!t) throw new Error('المهمة غير موجودة');
-    var subs = normalizeSubs(t.subs, t.subs);
-    var hit = false;
-    var target = subs.find(function (s) { return String(s.id) === String(subId); });
-    if (target && done && (t.subs_mode || 'sequence') === 'sequence' && !target.optional) {
-      var blocked = subs.some(function (s) {
-        return !s.optional && (s.sort || 0) < (target.sort || 0) && !s.done;
-      });
-      if (blocked) throw new Error('أنجز الخطوة السابقة أولاً');
-    }
-    subs.forEach(function (s) { if (String(s.id) === String(subId)) { s.done = done ? 1 : 0; hit = true; } });
+    var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
+    var subs = normalizeSubs(projectTask ? projectTask.subtasks : t.subs, projectTask ? projectTask.subtasks : t.subs);
+    var mode = projectTask ? (projectTask.subtasks_mode || 'sequence') : (t.subs_mode || 'sequence');
+    var hit = toggleSubtaskTree(subs, subId, done, mode);
     if (!hit) throw new Error('المهمة الفرعية غير موجودة');
-    t.subs = subs; save(); return clone(t);
+    if (projectTask) {
+      projectTask.subtasks = subs;
+      if (projectTask.subtasks_required !== false && !requiredSubtasksComplete(subs)) {
+        projectTask.completed_at = null;
+        db.tasks.forEach(function (row) {
+          if (row.source === 'project' && String(row.src_id) === String(projectTask.id)) row.done = 0;
+        });
+      }
+      db.tasks.forEach(function (row) {
+        if (row.source === 'project' && String(row.src_id) === String(projectTask.id) && !row.archived_at) {
+          row.subs = clone(subs);
+          row.subs_mode = mode;
+        }
+      });
+    } else {
+      t.subs = subs;
+      if (!requiredSubtasksComplete(subs)) t.done = 0;
+    }
+    save(); return clone(t);
   }
   function toggleHabit(id, done) {
     var o = find(db.habit_occ, id);
@@ -690,7 +814,11 @@
           .map(function (t) {
             return {
               id: t.id, title: t.title, desc: t.desc || '', days: t.days || '', days_arr: daysIn(t.days),
-              times: num(t.times, 1), done_count: projectTaskDone(t.id), mode: t.mode || 'sequence',
+              times: num(t.times, num(t.repeat_required, 1)), done_count: projectTaskDone(t.id), mode: t.mode || 'sequence',
+              repeat_required: num(t.times, num(t.repeat_required, 1)), repeat_done: projectTaskDone(t.id),
+              subtasks: normalizeSubs(t.subtasks, t.subtasks || []), subtasks_mode: t.subtasks_mode || 'sequence',
+              subtasks_required: t.subtasks_required !== false,
+              sources: Array.isArray(t.sources) ? clone(t.sources) : [],
               completed_at: t.completed_at || (projectTaskCompleted(t) ? 'completed' : null), hours: num(t.hours, 0)
             };
           })
@@ -816,9 +944,16 @@
   function updateProjectTask(id, b) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    ['title','desc','days','mode','completed_at'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
-    if (b.times !== undefined) t.times = Math.max(1, num(b.times, 1));
+    ['title','desc','days','mode','completed_at','subtasks_mode','subtasks_required'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
+    if (b.times !== undefined || b.repeat_required !== undefined) {
+      t.times = Math.max(1, num(b.repeat_required, num(b.times, 1)));
+      t.repeat_required = t.times;
+      if (projectTaskDone(id) < t.times) t.completed_at = null;
+    }
+    if (b.subtasks !== undefined) t.subtasks = normalizeSubs(b.subtasks, t.subtasks || []);
+    if (b.sources !== undefined) t.sources = Array.isArray(b.sources) ? clone(b.sources) : [];
     if (b.hours !== undefined) t.hours = Math.max(0, num(b.hours, 0));
+    if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) t.completed_at = null;
     save(); return clone(t);
   }
   function reorderProjectTasks(projectId, ids) {
@@ -841,7 +976,22 @@
   function toggleProjectTask(id) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    t.completed_at = t.completed_at ? null : now();
+    if (!t.completed_at) {
+      var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
+      if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) {
+        throw new Error('أكمل الخطوات الفرعية المطلوبة أولاً');
+      }
+      var currentCount = projectTaskDone(id);
+      if (currentCount < requiredCount) {
+        t.repeat_done = requiredCount;
+        t.done_count = requiredCount;
+      }
+      t.completed_at = now();
+    } else {
+      t.completed_at = null;
+      if (num(t.repeat_done, 0) >= Math.max(1, num(t.times, 1))) t.repeat_done = Math.max(0, num(t.times, 1) - 1);
+      t.done_count = t.repeat_done;
+    }
     save(); return clone(t);
   }
   function setProjectComplete(id, done) {
@@ -1482,13 +1632,429 @@
     save();
     return clone(item);
   }
-  function exportData() { return JSON.stringify(db, null, 2); }
+
+  /* ===== ترحيل خزنة v2 القديمة إلى مخطط نور المتكامل v3 ===== */
+  function legacyRows(value) { return Array.isArray(value) ? value : []; }
+  function legacyId(value, fallback) {
+    return value && value.id != null ? String(value.id) : String(fallback);
+  }
+  function legacyDate(value, fallback) {
+    var candidate = String(value || fallback || todayStr()).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(candidate) ? candidate : todayStr();
+  }
+  function migrateLegacySnapshot(snapshot) {
+    var old = snapshot && snapshot.data && snapshot.data.settings ? snapshot.data : snapshot;
+    if (!old || !old.settings || typeof old.settings !== 'object') {
+      throw new Error('صيغة خزنة نور القديمة غير صالحة؛ لم تُعدّل أي بيانات.');
+    }
+    var next = fresh();
+    next.settings = Object.assign({}, next.settings, clone(old.settings));
+    if (!next.settings.plan_start) next.settings.plan_start = next.settings.start_date || todayStr();
+    if (!next.settings.cycle_start) next.settings.cycle_start = next.settings.plan_start;
+    next.updated_at = String(old.updated_at || (snapshot && snapshot.exported_at) || now());
+    /* النسخة الأصلية محفوظة بالكامل داخل الخزنة الجديدة حتى لو اختلفت الحقول بين الإصدارين. */
+    next.legacy_import_v1 = clone(snapshot);
+    next.migrations = Object.assign({}, next.migrations || {}, {
+      noorLegacyVaultV2ToIntegratedV3: true,
+      migrated_at: now(),
+      source_version: Number(snapshot && snapshot.version || 2)
+    });
+
+    next.values = legacyRows(old.values).map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-value-' + i),
+        name: String(x.name || x.title || x.text || 'قيمة قديمة'),
+        notes: String(x.notes || x.description || ''),
+        archived_at: x.archived_at || null
+      });
+    });
+
+    var evalRows = legacyRows(old.goal_evals).slice();
+    next.goals = legacyRows(old.goals).map(function (x, i) {
+      var row = Object.assign({}, x, {
+        id: legacyId(x, 'legacy-goal-' + i),
+        title: String(x.title || x.name || 'هدف قديم'),
+        value_id: x.value_id == null ? null : String(x.value_id),
+        why: String(x.why || x.reason || ''),
+        measure: String(x.measure || x.criteria || x.test || ''),
+        start_date: legacyDate(x.start_date, addDays(next.settings.plan_start, (Math.max(1, num(x.week, 1)) - 1) * 7)),
+        end_date: legacyDate(x.end_date, addDays(legacyDate(x.start_date, next.settings.plan_start), Math.max(1, num(x.duration_days, num(x.weeks, 1) * 7)) - 1)),
+        week: num(x.week, 1),
+        weeks: num(x.weeks, num(x.duration_weeks, 1)),
+        archived_at: x.archived_at || null
+      });
+      var history = legacyRows(x.evaluation_history || x.evaluations || x.evals);
+      history.forEach(function (e, j) {
+        evalRows.push(Object.assign({}, e, {
+          id: legacyId(e, 'legacy-goal-eval-' + row.id + '-' + j),
+          goal_id: row.id
+        }));
+      });
+      var subs = legacyRows(old.subgoals).filter(function (s) {
+        return String(s.goal_id || s.parent_id || '') === String(row.id);
+      });
+      if (subs.length) row.legacy_subgoals = clone(subs);
+      return row;
+    });
+    next.goal_evals = evalRows.map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-goal-eval-' + i),
+        goal_id: String(x.goal_id || x.parent_id || ''),
+        date: legacyDate(x.date, x.created_at),
+        score: Math.max(0, Math.min(100, num(x.score, num(x.percent, num(x.result, 0))))),
+        notes: String(x.notes || x.note || '')
+      });
+    });
+
+    next.projects = legacyRows(old.projects).map(function (x, i) {
+      var row = Object.assign({}, x, {
+        id: legacyId(x, 'legacy-project-' + i),
+        name: String(x.name || x.title || 'مشروع قديم'),
+        type: String(x.type || x.kind || 'عام'),
+        goal_id: x.goal_id == null ? null : String(x.goal_id),
+        notes: String(x.notes || x.description || ''),
+        summary: String(x.summary || ''),
+        link: String(x.link || ''),
+        video_url: String(x.video_url || ''),
+        start_date: legacyDate(x.start_date, x.created_at),
+        duration: Math.max(0, num(x.duration, 0)),
+        flow: x.flow || (x.task_mode === 'parallel' || x.parallel_with_goal ? 'parallel' : 'sequence'),
+        study: Array.isArray(x.study) ? clone(x.study) : (Array.isArray(x.subjects) ? clone(x.subjects) : []),
+        library_ids: Array.isArray(x.library_ids) ? x.library_ids.map(String) : [],
+        active: x.active === undefined ? (x.archived_at ? 0 : 1) : (x.active ? 1 : 0),
+        archived_at: x.archived_at || (x.archived ? now() : null)
+      });
+      return row;
+    });
+
+    next.project_tasks = legacyRows(old.project_tasks).map(function (x, i) {
+      var required = Math.max(1, num(x.times, num(x.repeat_required, num(x.required_count, 1))));
+      var legacyOccurrenceDone = legacyRows(old.tasks).filter(function (dailyTask) {
+        return String(dailyTask.src_id || dailyTask.source_id || '') === String(x.id) &&
+          (dailyTask.source === 'project' || dailyTask.source === undefined) && !!dailyTask.done;
+      }).length;
+      var completed = Math.max(0, num(x.repeat_done, num(x.done_count, num(x.completed_count, legacyOccurrenceDone))));
+      completed = Math.max(completed, legacyOccurrenceDone);
+      if (x.completed_at && completed < required) completed = required;
+      completed = Math.min(required, completed);
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-project-task-' + i),
+        project_id: String(x.project_id || x.projectId || ''),
+        title: String(x.title || x.name || 'مهمة مشروع قديمة'),
+        desc: String(x.desc || x.description || ''),
+        days: String(x.days || ''),
+        times: required,
+        repeat_required: required,
+        repeat_done: completed,
+        done_count: completed,
+        mode: String(x.mode || x.task_mode || 'sequence'),
+        subtasks: normalizeSubs(x.subtasks !== undefined ? x.subtasks : x.subs, []),
+        subtasks_mode: String(x.subtasks_mode || 'sequence') === 'parallel' ? 'parallel' : 'sequence',
+        subtasks_required: x.subtasks_required !== false && x.subtasks_required !== 0 && x.subtasks_required !== '0',
+        sources: Array.isArray(x.sources) ? clone(x.sources) : [],
+        hours: Math.max(0, num(x.hours, 0)),
+        completed_at: x.completed_at || null,
+        archived_at: x.archived_at || (x.archived ? now() : null),
+        legacy_subtasks: clone(x.subtasks || x.subs || [])
+      });
+    });
+
+    next.tasks = legacyRows(old.tasks).map(function (x, i) {
+      var subs = x.subs !== undefined ? x.subs : x.subtasks;
+      if (typeof subs === 'string') { try { subs = JSON.parse(subs || '[]'); } catch (_) { subs = []; } }
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-task-' + i),
+        date: legacyDate(x.date, x.created_at),
+        title: String(x.title || x.name || 'مهمة قديمة'),
+        desc: String(x.desc || x.description || ''),
+        project_id: x.project_id == null ? null : String(x.project_id),
+        src_id: x.src_id == null ? (x.source_id == null ? null : String(x.source_id)) : String(x.src_id),
+        source: String(x.source || 'manual'),
+        done: x.done ? 1 : 0,
+        carried: x.carried ? 1 : 0,
+        subs_mode: String(x.subs_mode || x.subtasks_mode || 'sequence'),
+        subs_source: String(x.subs_source || x.subtask_source || ''),
+        subs: normalizeSubs(subs, []),
+        sort: num(x.sort, i + 1),
+        archived_at: x.archived_at || (x.archived ? now() : null)
+      });
+    });
+
+    var habitRows = legacyRows(old.habits).slice();
+    legacyRows(old.simple_habits).forEach(function (h, i) {
+      habitRows.push(Object.assign({}, h, { id: 'legacy-simple-habit-' + legacyId(h, i) }));
+    });
+    next.habits = habitRows.map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-habit-' + i),
+        title: String(x.title || x.name || 'عادة قديمة'),
+        days: String(x.days || (Array.isArray(x.allowed_days) ? x.allowed_days.join(',') : '')),
+        sort: num(x.sort, i + 1),
+        archived_at: x.archived_at || (x.archived ? now() : null)
+      });
+    });
+
+    next.habit_occ = legacyRows(old.habit_occ).map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-habit-occ-' + i),
+        habit_id: String(x.habit_id || x.id || ''),
+        date: legacyDate(x.date),
+        done: x.done ? 1 : 0
+      });
+    });
+    var simpleDone = old.simple_habit_done && typeof old.simple_habit_done === 'object' ? old.simple_habit_done : {};
+    Object.keys(simpleDone).forEach(function (key) {
+      var match = key.match(/^noor_sh_done_(\d{4}-\d{2}-\d{2})_(.+)$/);
+      if (!match) return;
+      var date = match[1], id = match[2];
+      var habit = next.habits.find(function (h) { return String(h.id).indexOf(id) >= 0 || String(h.id) === id; });
+      if (habit) next.habit_occ.push({ id: 'legacy-habit-done-' + date + '-' + id, habit_id: habit.id, date: date, done: String(simpleDone[key]) === '1' ? 1 : 0 });
+    });
+
+    next.barrier_hosts = legacyRows(old.barrier_hosts).map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-barrier-host-' + i),
+        title: String(x.title || x.name || 'حاجز قديم'),
+        archived_at: x.archived_at || null,
+        used_at: x.used_at || null
+      });
+    });
+    next.barrier_tasks = legacyRows(old.barrier_tasks).map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-barrier-task-' + i),
+        host_id: String(x.host_id || x.barrier_host_id || (next.barrier_hosts[0] && next.barrier_hosts[0].id) || ''),
+        category: String(x.category || ''),
+        title: String(x.title || x.name || 'مهمة حاجز قديمة'),
+        reminder: String(x.reminder || ''),
+        cycle: x.cycle || 'يومي',
+        days: String(x.days || ''),
+        sort: num(x.sort, i + 1),
+        used_at: x.used_at || null,
+        archived_at: x.archived_at || null
+      });
+    });
+    next.legacy_barrier_done = clone(old.barrier_done || {});
+    next.legacy_simple_habit_done = clone(old.simple_habit_done || {});
+
+    next.sessions = legacyRows(old.sessions).map(function (x, i) {
+      var minutes = Math.max(0, num(x.minutes, num(x.actual_seconds, 0) / 60));
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-session-' + i),
+        date: legacyDate(x.date, x.created_at),
+        mode: String(x.mode || 'pomodoro'),
+        minutes: minutes,
+        planned: Math.max(0, num(x.planned, num(x.planned_minutes, minutes))),
+        project_id: x.project_id == null ? null : String(x.project_id),
+        task_id: x.task_id == null ? null : String(x.task_id),
+        completed: x.completed === undefined ? (x.status === 'completed' ? 1 : 0) : (x.completed ? 1 : 0)
+      });
+    });
+
+    next.desires = legacyRows(old.desires).map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-desire-' + i),
+        text: String(x.text || x.title || ''),
+        week_start: x.week_start || weekStart(todayStr()),
+        target_pct: num(x.target_pct, 80),
+        challenge_id: x.challenge_id == null ? null : String(x.challenge_id),
+        archived_at: x.archived_at || null
+      });
+    });
+
+    next.challenges = legacyRows(old.challenges).map(function (x, i) {
+      return Object.assign({}, x, {
+        id: legacyId(x, 'legacy-challenge-' + i),
+        title: String(x.title || x.name || 'تحدٍ قديم'),
+        task_id: x.task_id == null ? null : String(x.task_id),
+        task_title: String(x.task_title || ''),
+        days: Math.max(1, num(x.days, 1)),
+        start: legacyDate(x.start || x.start_date, x.created_at),
+        end: legacyDate(x.end || x.end_date, addDays(x.start || x.start_date || todayStr(), Math.max(1, num(x.days, 1)) - 1)),
+        done_at: x.done_at || x.completed_at || null,
+        /* نحتفظ بالتواريخ التي لم يعد الإصدار الجديد يعرضها كحقل مستقل. */
+        done_dates: clone(x.done_dates || []),
+        archived_at: x.archived_at || null
+      });
+    });
+
+    next.experiences = [];
+    var api = old.api && typeof old.api === 'object' ? old.api : {};
+    var expRows = legacyRows(old.experiences).concat(legacyRows(api.experiences));
+    var seenExperiences = {};
+    expRows.forEach(function (x, i) {
+      var key = String(x.id == null ? JSON.stringify(x) : x.id);
+      if (seenExperiences[key]) return;
+      seenExperiences[key] = true;
+      next.experiences.push(Object.assign({}, x, {
+        id: legacyId(x, 'legacy-experience-' + i),
+        title: String(x.title || x.name || x.text || 'تجربة قديمة'),
+        body: String(x.body || x.text || x.notes || ''),
+        category: String(x.category || x.category_name || 'تجربة'),
+        goal_id: x.goal_id == null ? null : String(x.goal_id),
+        tags: String(x.tags || ''),
+        archived_at: x.archived_at || null
+      }));
+    });
+
+    next.journal = [];
+    function addLegacyJournal(x, id, type, space) {
+      var body = String(x.body || x.text || x.content || x.answer || x.notes || '').trim();
+      var title = String(x.title || x.question || '');
+      if (!body && !title) return;
+      next.journal.push({
+        id: legacyId(x, id),
+        date: legacyDate(x.date, x.created_at),
+        type: String(type || x.type || x.sub || 'يومية'),
+        title: title,
+        body: body,
+        mood: String(x.mood || ''),
+        space: String(space || x.space || 'وعي ذاتي'),
+        tags: String(x.tags || ''),
+        created_at: String(x.created_at || x.date || now()),
+        archived_at: x.archived_at || null
+      });
+    }
+    legacyRows(old.journal).forEach(function (x, i) {
+      addLegacyJournal(x, 'legacy-journal-' + i, x.type, x.space);
+    });
+    legacyRows(old.posts).forEach(function (x, i) {
+      var kind = String(x.kind || x.type || x.sub || '');
+      if (/^(كتاب|فيديو|كورس|مقال|مرجع|مصدر)$/.test(kind) && (x.link || x.url || x.cover || x.author)) {
+        next.library.push(Object.assign({}, x, {
+          id: legacyId(x, 'legacy-library-post-' + i),
+          title: String(x.title || x.name || kind),
+          kind: kind,
+          notes: String(x.notes || x.summary || x.text || x.content || ''),
+          link: String(x.link || x.url || ''),
+          author: String(x.author || ''),
+          rating: num(x.rating, 0),
+          summary: String(x.summary || ''),
+          cover: String(x.cover || ''),
+          file: String(x.file || ''),
+          file_name: String(x.file_name || ''),
+          video_url: String(x.video_url || x.url || ''),
+          project_ids: Array.isArray(x.project_ids) ? x.project_ids.map(String) : [],
+          created_at: String(x.created_at || now()),
+          archived_at: x.archived_at || null
+        }));
+      } else {
+        addLegacyJournal(x, 'legacy-post-' + i, x.sub || x.type || 'تدوينة', x.space || 'وعي ذاتي');
+      }
+    });
+
+    var journalObject = old.journal && !Array.isArray(old.journal) && typeof old.journal === 'object' ? old.journal : null;
+    if (journalObject) {
+      var questions = legacyRows(journalObject.questions);
+      var entries = journalObject.entries || [];
+      if (!Array.isArray(entries) && entries && typeof entries === 'object') {
+        entries = Object.keys(entries).map(function (date) { return Object.assign({ date: date }, entries[date]); });
+      }
+      legacyRows(entries).forEach(function (entry, ei) {
+        var date = legacyDate(entry.date, entry.created_at);
+        legacyRows(entry.answers).forEach(function (answer, ai) {
+          var q = questions.find(function (item) { return String(item.id) === String(answer.questionId || answer.question_id); }) || {};
+          var answerText = String(answer.answer || answer.text || '');
+          if (!answerText && answer.source_type && answer.source_id) {
+            var bucket = answer.source_type === 'feeling' ? api.feelings :
+              (answer.source_type === 'decision' ? api.decisions : api.experiences);
+            var source = legacyRows(bucket).find(function (item) { return String(item.id) === String(answer.source_id); });
+            if (source) answerText = String(source.text || source.body || '');
+          }
+          if (!answer.source_id) {
+            addLegacyJournal({
+              id: 'legacy-answer-' + date + '-' + (answer.questionId || ai),
+              date: date, created_at: entry.created_at || date,
+              title: q.title || q.question || q.text || 'إجابة يومية',
+              body: answerText
+            }, 'legacy-answer-' + date + '-' + (answer.questionId || ai),
+            q.type === 'feeling' ? 'مشاعر' :
+              (q.type === 'decision' ? 'قرار' : (q.type === 'experience' ? 'فكرة' : (q.type || 'يومية'))),
+            q.space || q.category || 'وعي ذاتي');
+          }
+        });
+      });
+    }
+    legacyRows(api.feelings).forEach(function (x, i) { addLegacyJournal(x, 'legacy-feeling-' + i, 'مشاعر', 'وعي ذاتي'); });
+    legacyRows(api.decisions).forEach(function (x, i) { addLegacyJournal(x, 'legacy-decision-' + i, 'قرار', 'وعي ذاتي'); });
+
+    next.captures = [];
+    legacyRows(old.notes).forEach(function (x, i) {
+      var text = String(x.text || x.body || x.title || '').trim();
+      if (text) next.captures.push({
+        id: legacyId(x, 'legacy-capture-' + i),
+        date: legacyDate(x.date, x.created_at),
+        text: text, converted: 0, converted_to: '',
+        created_at: String(x.created_at || now()),
+        archived_at: x.archived_at || null
+      });
+    });
+    legacyRows(old.captures).forEach(function (x, i) {
+      if (!next.captures.some(function (c) { return String(c.id) === String(x.id); })) {
+        next.captures.push(Object.assign({}, x, {
+          id: legacyId(x, 'legacy-capture-existing-' + i),
+          date: legacyDate(x.date, x.created_at),
+          text: String(x.text || x.body || ''),
+          converted_to: x.converted_to || ''
+        }));
+      }
+    });
+
+    if (Array.isArray(old.library)) {
+      old.library.forEach(function (x, i) {
+        var id = legacyId(x, 'legacy-library-existing-' + i);
+        if (next.library.some(function (l) { return String(l.id) === id; })) return;
+        next.library.push(Object.assign({}, x, {
+          id: id,
+          title: String(x.title || x.name || ''),
+          kind: String(x.kind || x.type || 'مصدر'),
+          project_ids: Array.isArray(x.project_ids) ? x.project_ids.map(String) : [],
+          archived_at: x.archived_at || null
+        }));
+      });
+    }
+    if (Array.isArray(old.rest_tasks)) next.rest_tasks = clone(old.rest_tasks);
+    if (Array.isArray(old.snapshots)) next.snapshots = clone(old.snapshots);
+    if (Array.isArray(old.period_records)) next.period_records = clone(old.period_records);
+    next.legacy_exp_categories = clone(old.exp_categories || api.exp_categories || []);
+    return next;
+  }
+
+  function dump() {
+    return { app: 'noor', version: 3, exported_at: now(), data: clone(db) };
+  }
+  function restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') throw new Error('النسخة غير صالحة');
+    var incoming = snapshot.data && snapshot.data.settings ? snapshot.data : snapshot;
+    if (!incoming || !incoming.settings || typeof incoming.settings !== 'object') {
+      throw new Error('بيانات النسخة لا تحتوي على الإعدادات المطلوبة');
+    }
+    if (snapshot.app === 'noor' && Number(snapshot.version || 0) < 3) {
+      db = migrateLegacySnapshot(snapshot);
+    } else {
+      db = clone(incoming);
+      backfill();
+    }
+    persistLocal();
+    return dump();
+  }
+  function hasData() {
+    var keys = ['tasks','projects','project_tasks','values','goals','goal_evals','habits','habit_occ',
+      'barrier_hosts','barrier_tasks','sessions','desires','challenges','experiences','journal','library','captures'];
+    return keys.some(function (key) { return Array.isArray(db[key]) && db[key].length > 0; });
+  }
+
+    function exportData() { return JSON.stringify(db, null, 2); }
   function importData(json) {
-    var d = JSON.parse(json);
-    if (!d || !d.settings) throw new Error('ملف غير صالح');
-    db = d;
-    backfill();
-    save();
+    var d = typeof json === 'string' ? JSON.parse(json) : json;
+    if (!d) throw new Error('ملف غير صالح');
+    if (d.app === 'noor' && d.data && d.data.settings) restore(d);
+    else {
+      var incoming = d.data && d.data.settings ? d.data : d;
+      if (!incoming.settings) throw new Error('ملف غير صالح');
+      db = clone(incoming);
+      backfill();
+      save();
+    }
   }
   function resetAll() { db = fresh(); save(); }
 
@@ -1523,7 +2089,7 @@
     stats: stats, getSnapshots: getSnapshots, planDay: planDay,
     comparison: comparison, compareRanges: compareRanges, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
     getArchive: getArchive, restoreArchived: restoreArchived,
-    exportData: exportData, importData: importData, resetAll: resetAll,
+    exportData: exportData, importData: importData, dump: dump, restore: restore, hasData: hasData, resetAll: resetAll,
     ready: ready,
     whenReady: function (cb) { ready.then(cb, cb); },
     sync: {

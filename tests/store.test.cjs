@@ -245,3 +245,102 @@ test('journal ideas appear in the experience view by reference and archive the o
   assert.equal(store.getJournal('فكرة', 'وعي ذاتي').some(item => item.id === entry.id), false);
   assert.equal(store.getArchive().some(item => item.id === entry.id && item.type === 'تدوينة'), true);
 });
+
+
+test('secure-vault v2 snapshots migrate into the integrated schema and retain the complete source backup', async () => {
+  const store = await freshStore();
+  const legacy = {
+    app: 'noor', version: 2, exported_at: '2026-12-19T14:00:00.000Z',
+    data: {
+      settings: { plan_start: '2026-12-01', rest_day: 5 },
+      values: [{ id: 11, title: 'طالب علم' }],
+      goals: [{ id: 21, value_id: 11, title: 'إكمال المرحلة', criteria: 'اختبار نهاية المرحلة', start_date: '2026-12-01', end_date: '2027-05-31' }],
+      projects: [{ id: 31, goal_id: 21, name: 'مشروع كتاب', type: 'كتاب', notes: 'تفاصيل الكتاب' }],
+      project_tasks: [{ id: 41, project_id: 31, title: 'قراءة خمس صفحات', repeat_required: 5, repeat_done: 2 }],
+      tasks: [{ id: 51, date: '2026-12-19', project_id: 31, src_id: 41, source: 'project', title: 'قراءة خمس صفحات', done: 0 }],
+      sessions: [{ id: 61, date: '2026-12-19', mode: 'pomodoro', minutes: 25, project_id: 31 }],
+      notes: [{ id: 71, text: 'فكرة التقطتها', created_at: '2026-12-19T12:00:00Z' }],
+      posts: [{ id: 81, title: 'مراجعة الكتاب', text: 'أهم ما تعلمته', space: 'تجميع المعرفة', created_at: '2026-12-19T12:30:00Z' }],
+      challenges: [{ id: 91, title: 'تحدي القراءة', days: 7, start: '2026-12-15', done_dates: ['2026-12-16'] }],
+      journal: { questions: [{ id: 1, type: 'feeling', title: 'كيف شعرت؟' }], entries: [{ date: '2026-12-19', answers: [{ questionId: 1, answer: 'شعرت بالهدوء' }] }] },
+      api: {
+        feelings: [{ id: 101, date: '2026-12-19', text: 'شعور محفوظ' }],
+        decisions: [{ id: 102, date: '2026-12-19', text: 'قرار محفوظ' }],
+        experiences: [{ id: 103, created_at: '2026-12-19T13:00:00Z', text: 'تجربة محفوظة', category_name: 'تعلم' }]
+      }
+    }
+  };
+  store.restore(legacy);
+  const data = JSON.parse(store.exportData());
+  assert.equal(store.getValues()[0].name, 'طالب علم');
+  assert.equal(store.getGoals()[0].title, 'إكمال المرحلة');
+  assert.equal(store.getProjects()[0].name, 'مشروع كتاب');
+  assert.equal(data.project_tasks[0].times, 5);
+  assert.equal(data.project_tasks[0].done_count, 2);
+  assert.equal(store.getSessions(10)[0].minutes, 25);
+  assert.equal(store.getCaptures()[0].text, 'فكرة التقطتها');
+  assert.ok(store.getJournal().some(x => x.body === 'شعرت بالهدوء'));
+  assert.ok(store.getJournal().some(x => x.body === 'شعور محفوظ'));
+  assert.ok(store.getJournal().some(x => x.body === 'قرار محفوظ'));
+  assert.ok(store.getExperiences().some(x => x.body === 'تجربة محفوظة'));
+  assert.ok(data.legacy_import_v1);
+  assert.equal(data.migrations.noorLegacyVaultV2ToIntegratedV3, true);
+  const roundTrip = store.dump();
+  assert.equal(roundTrip.version, 3);
+  store.restore(roundTrip);
+  const after = JSON.parse(store.exportData());
+  assert.equal(after.projects.length, 1);
+  assert.equal(after.journal.filter(x => x.body === 'شعور محفوظ').length, 1);
+  assert.ok(after.legacy_import_v1);
+});
+
+
+test('project subtasks retain nested structure, ordering, required gates, and reversible repeat progress', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع الخطوات المتدرجة' });
+  const definition = store.addProjectTask(project.id, {
+    title: 'تنفيذ المهمة المتدرجة',
+    days: '0,1,2,3,4,5,6',
+    times: 2,
+    subtasks_mode: 'sequence',
+    subtasks_required: true,
+    subtasks: [{
+      id: 'root-a', title: 'الخطوة الرئيسية الأولى', required: true, children_mode: 'sequence',
+      children: [
+        { id: 'child-a', title: 'الخطوة الداخلية الأولى', required: true, children: [
+          { id: 'deep-a', title: 'التفصيل المتداخل الأول', required: true },
+          { id: 'deep-b', title: 'التفصيل المتداخل الثاني', required: true }
+        ] },
+        { id: 'child-b', title: 'الخطوة الداخلية الثانية', required: true }
+      ]
+    }]
+  });
+
+  let daily = store.daily();
+  let occurrence = daily.tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  assert.ok(occurrence, 'the project task should be scheduled for today');
+  assert.throws(() => store.toggleTask(occurrence.id, true), /الخطوات الفرعية المطلوبة/);
+  assert.throws(() => store.toggleSubtask(occurrence.id, 'deep-b', true), /الخطوة السابقة/);
+  store.toggleSubtask(occurrence.id, 'deep-a', true);
+  store.toggleSubtask(occurrence.id, 'deep-b', true);
+  store.toggleSubtask(occurrence.id, 'child-a', true);
+  assert.throws(() => store.toggleSubtask(occurrence.id, 'child-b', true), /الخطوة السابقة/);
+  store.toggleSubtask(occurrence.id, 'child-b', true);
+  store.toggleSubtask(occurrence.id, 'root-a', true);
+  store.toggleTask(occurrence.id, true);
+
+  let projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(projectTask.repeat_done, 1);
+  assert.equal(projectTask.completed_at, null, 'the project task still needs its second occurrence');
+  assert.equal(projectTask.subtasks[0].children[0].children.length, 2);
+
+  store.toggleTask(occurrence.id, false);
+  projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(projectTask.repeat_done, 0, 'unchecking the occurrence must decrement its progress');
+
+  daily = store.daily();
+  occurrence = daily.tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  store.toggleTask(occurrence.id, true);
+  projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(projectTask.repeat_done, 1);
+});

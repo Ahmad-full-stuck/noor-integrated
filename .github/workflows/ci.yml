@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/noor-integrity-and-ui
+      - fix/secure-vault-modern-dashboard
   pull_request:
     branches:
       - main
@@ -24,5 +25,8 @@ jobs:
           node --check server.js
           node --check public/js/store.js
           node --check public/js/app.js
+          node --check public/js/security.js
+          node --check public/js/lock.js
+          node --check public/js/cloud-sync.js
       - name: Run store regression tests
         run: npm test

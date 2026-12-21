@@ -376,7 +376,6 @@
   }
 
   function toggleTask(id, done) {
-    function toggleTask(id, done) {
     tryFn(function () {
       S.toggleTask(id, done);
       if (state.page === 'timer') renderTimer(); else renderToday();
@@ -1116,7 +1115,6 @@
   }
 
   function archiveProjectTask(id) {
-    function archiveProjectTask(id) {
     var pid = null;
     S.getProjects().forEach(function (p) { if ((p.tasks || []).some(function (t) { return String(t.id) === String(id); })) pid = p.id; });
     tryFn(function () {

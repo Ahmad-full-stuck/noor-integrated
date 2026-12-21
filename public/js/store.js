@@ -284,14 +284,7 @@
   /* ===== المهام اليومية ===== */
   function projectTaskDone(ptId) {
     var pt = find(db.project_tasks, ptId);
-    var historical = pt ? Math.max(0, num(pt.repeat_done, num(pt.done_count, 0))) : 0;
-    var occurrences = db.tasks.filter(function (t) {
-      return t.source === 'project' && String(t.src_id) === String(ptId) && !t.archived_at;
-    }).reduce(function (sum, t) {
-      var need = Math.max(1, num(t.need, 1));
-      return sum + (num(t.done_count, 0) > 0 ? num(t.done_count, 0) : (t.done ? need : 0));
-    }, 0);
-    return Math.max(historical, occurrences);
+    return pt ? Math.max(0, num(pt.repeat_done, num(pt.done_count, 0))) : 0;
   }
   function projectTaskCompleted(pt) {
     if (!pt) return false;
@@ -683,16 +676,32 @@
   function updateTask(id, b) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    var parentProjectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     if (b.title !== undefined) t.title = String(b.title || '').trim() || t.title;
     if (b.desc !== undefined) t.desc = String(b.desc || '');
     if (b.project_id !== undefined) t.project_id = b.project_id ? String(b.project_id) : null;
     if (b.date !== undefined) t.date = b.date;
     if (b.subs !== undefined || b.optional_subs !== undefined) {
-      t.subs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,
+      var nextSubs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,
         { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode });
+      if (parentProjectTask) {
+        parentProjectTask.subtasks = nextSubs;
+        if (b.subs_mode !== undefined) parentProjectTask.subtasks_mode = b.subs_mode;
+        if (parentProjectTask.subtasks_required !== false && !requiredSubtasksComplete(nextSubs)) parentProjectTask.completed_at = null;
+        db.tasks.forEach(function (row) {
+          if (row.source === 'project' && String(row.src_id) === String(parentProjectTask.id)) {
+            row.subs = clone(nextSubs);
+            row.subs_mode = parentProjectTask.subtasks_mode || 'sequence';
+          }
+        });
+      } else t.subs = nextSubs;
     }
     if (b.subs_mode !== undefined) t.subs_mode = b.subs_mode;
     if (b.subs_source !== undefined) t.subs_source = String(b.subs_source || '');
+    if (parentProjectTask) {
+      if (b.title !== undefined) parentProjectTask.title = t.title;
+      if (b.desc !== undefined) parentProjectTask.desc = t.desc;
+    }
     save(); return clone(t);
   }
   function toggleTask(id, done) {
@@ -701,18 +710,29 @@
     var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     var requiredTree = projectTask ? projectTask.subtasks : t.subs;
     var subtasksRequired = !projectTask || (projectTask.subtasks_required !== false && projectTask.subtasks_required !== 0 && projectTask.subtasks_required !== '0');
-    if (done && subtasksRequired && !requiredSubtasksComplete(requiredTree || [])) {
+    var wasDone = !!t.done, nextDone = !!done;
+    if (wasDone === nextDone) return clone(t);
+    if (nextDone && subtasksRequired && !requiredSubtasksComplete(requiredTree || [])) {
       throw new Error('أكمل جميع الخطوات الفرعية المطلوبة قبل إكمال المهمة الرئيسية');
     }
-    if (done && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
+    if (nextDone && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
       throw new Error('أكمل عدد مرات التنفيذ المطلوب أولاً');
     }
-    t.done = done ? 1 : 0;
-    if (t.source === 'project' && t.src_id) {
-      var parentTask = find(db.project_tasks, t.src_id);
-      if (parentTask) parentTask.completed_at = projectTaskCompleted(parentTask) ? (parentTask.completed_at || now()) : null;
+    t.done = nextDone ? 1 : 0;
+    if (projectTask) {
+      var required = Math.max(1, num(projectTask.times, num(projectTask.repeat_required, 1)));
+      var count = Math.max(0, num(projectTask.repeat_done, num(projectTask.done_count, 0)));
+      projectTask.repeat_done = nextDone ? Math.min(required, count + 1) : Math.max(0, count - 1);
+      projectTask.done_count = projectTask.repeat_done;
+      projectTask.completed_at = projectTaskCompleted(projectTask) ? (projectTask.completed_at || now()) : null;
+      db.tasks.forEach(function (row) {
+        if (row.source === 'project' && String(row.src_id) === String(projectTask.id) && !nextDone && row !== t && !row.done) {
+          row.archived_at = row.archived_at || null;
+        }
+      });
+      syncProjectCompletion(projectTask.project_id);
     }
-    if (t.source === 'barrier') setBarrierProgress(id, done);
+    if (t.source === 'barrier') setBarrierProgress(id, nextDone);
     save(); return clone(t);
   }
   function repeatTask(id) {
@@ -962,14 +982,20 @@
     if (!t) throw new Error('المهمة غير موجودة');
     if (!t.completed_at) {
       var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
-      if (requiredCount > 1 && projectTaskDone(id) < requiredCount) {
-        throw new Error('لم يكتمل عدد مرات التنفيذ المطلوب بعد');
+      var currentCount = projectTaskDone(id);
+      if (currentCount < requiredCount) {
+        t.repeat_done = requiredCount;
+        t.done_count = requiredCount;
       }
       if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) {
         throw new Error('أكمل الخطوات الفرعية المطلوبة أولاً');
       }
       t.completed_at = now();
-    } else t.completed_at = null;
+    } else {
+      t.completed_at = null;
+      if (num(t.repeat_done, 0) >= Math.max(1, num(t.times, 1))) t.repeat_done = Math.max(0, num(t.times, 1) - 1);
+      t.done_count = t.repeat_done;
+    }
     save(); return clone(t);
   }
   function setProjectComplete(id, done) {
@@ -1707,7 +1733,12 @@
 
     next.project_tasks = legacyRows(old.project_tasks).map(function (x, i) {
       var required = Math.max(1, num(x.times, num(x.repeat_required, num(x.required_count, 1))));
-      var completed = Math.max(0, num(x.done_count, num(x.repeat_done, num(x.completed_count, 0))));
+      var legacyOccurrenceDone = legacyRows(old.tasks).filter(function (dailyTask) {
+        return String(dailyTask.src_id || dailyTask.source_id || '') === String(x.id) &&
+          (dailyTask.source === 'project' || dailyTask.source === undefined) && !!dailyTask.done;
+      }).length;
+      var completed = Math.max(0, num(x.repeat_done, num(x.done_count, num(x.completed_count, legacyOccurrenceDone))));
+      completed = Math.max(completed, legacyOccurrenceDone);
       if (x.completed_at && completed < required) completed = required;
       completed = Math.min(required, completed);
       return Object.assign({}, x, {

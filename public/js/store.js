@@ -283,15 +283,23 @@
 
   /* ===== المهام اليومية ===== */
   function projectTaskDone(ptId) {
-    return db.tasks.filter(function (t) {
+    var pt = find(db.project_tasks, ptId);
+    var historical = pt ? Math.max(0, num(pt.repeat_done, num(pt.done_count, 0))) : 0;
+    var occurrences = db.tasks.filter(function (t) {
       return t.source === 'project' && String(t.src_id) === String(ptId) && !t.archived_at;
     }).reduce(function (sum, t) {
       var need = Math.max(1, num(t.need, 1));
       return sum + (num(t.done_count, 0) > 0 ? num(t.done_count, 0) : (t.done ? need : 0));
     }, 0);
+    return Math.max(historical, occurrences);
   }
   function projectTaskCompleted(pt) {
-    return !!(pt && (pt.completed_at || projectTaskDone(pt.id) >= Math.max(1, num(pt.times, 1))));
+    if (!pt) return false;
+    var repeatRequired = Math.max(1, num(pt.times, num(pt.repeat_required, 1)));
+    var repeatsDone = projectTaskDone(pt.id);
+    var stepsComplete = pt.subtasks_required === false || pt.subtasks_required === 0 ||
+      pt.subtasks_required === '0' || requiredSubtasksComplete(pt.subtasks || []);
+    return !!(pt.completed_at || (repeatsDone >= repeatRequired && stepsComplete));
   }
   function projectInDateRange(p, date) {
     var start = String(p.start_date || p.created_at || date).slice(0, 10);
@@ -441,6 +449,8 @@
             id: uid(), date: today, title: pt.title, desc: pt.desc || '',
             project_id: p.id, source: 'project', src_id: pt.id,
             need: 1, done_count: 0,
+            subs: normalizeSubs(pt.subtasks, pt.subtasks || []),
+            subs_mode: pt.subtasks_mode || 'sequence',
             done: 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
           });
           generated++;
@@ -518,7 +528,7 @@
           id: t.id, date: t.date, title: t.title, desc: t.desc || '',
           project_id: t.project_id || null, project_name: projectName(t.project_id),
           source: t.source || 'manual', src_id: t.src_id || null, done: !!t.done, carried: !!t.carried,
-          host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_source: t.subs_source || '',
+          host_id: t.host_id || null, subs_mode: t.subs_mode || 'sequence', subs_required: t.subs_required !== false, subs_source: t.subs_source || '',
           challenge: (db.challenges || []).find(function (c) {
             return !c.archived_at &&
               (String(c.task_id || '') === String(t.id) ||
@@ -530,16 +540,21 @@
           } : null,
           need: num(t.need, 1), done_count: num(t.done_count, 0),
           sort: t.sort || 0,
-          subs: (t.subs || []).map(function (s) {
-            return {
-              id: s.id, title: s.title, desc: s.desc || '', done: !!s.done,
-              source: s.source || '', optional: !!s.optional, sort: s.sort || 0,
-              locked: (t.subs_mode || 'sequence') === 'sequence' && !s.optional &&
-                (t.subs || []).some(function (prior) {
-                  return !prior.optional && (prior.sort || 0) < (s.sort || 0) && !prior.done;
-                })
-            };
-          })
+          subs: (function () {
+            var parentTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
+            var tree = normalizeSubs(parentTask ? parentTask.subtasks : t.subs, parentTask ? parentTask.subtasks : t.subs);
+            function markLocked(items, mode) {
+              return items.map(function (item, index) {
+                var priorBlocked = mode === 'sequence' && items.slice(0, index).some(function (prior) {
+                  return prior.required !== false && !subtaskComplete(prior);
+                });
+                item.locked = priorBlocked;
+                item.children = markLocked(item.children || [], item.children_mode || mode);
+                return item;
+              });
+            }
+            return markLocked(tree, parentTask ? (parentTask.subtasks_mode || 'sequence') : (t.subs_mode || 'sequence'));
+          })()
         };
       });
 
@@ -556,29 +571,102 @@
     };
   }
 
-  function normalizeSubs(v, existing, opts) {
-    opts = opts || {};
-    var old = Array.isArray(existing) ? existing : [];
-    function lines(x) {
-      if (Array.isArray(x)) return x.map(function (s) {
-        return { id: s.id, title: String(s.title || '').trim(), desc: s.desc, done: s.done, optional: !!s.optional };
-      }).filter(function (s) { return s.title; });
-      return String(x || '').split(/\r?\n/).map(function (s) { return s.trim(); })
-        .filter(Boolean).map(function (s) { return { title: s }; });
+  function subtaskRows(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value !== 'string') return [];
+    var raw = value.trim();
+    if (!raw) return [];
+    if (raw.charAt(0) === '[') {
+      try { var parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; } catch (_) {}
     }
-    var all = lines(v).concat(lines(opts.optional).map(function (s) { s.optional = true; return s; }));
-    if (!all.length) return [];
-    return all.map(function (s, i) {
-      var prev = (s.id && old.find(function (o) { return String(o.id) === String(s.id); })) || old.find(function (o) { return String(o.title || '').trim() === s.title; }) || {};
+    return raw.split(/\r?\n/).map(function (title) { return { title: title.trim() }; }).filter(function (x) { return x.title; });
+  }
+  function normalizeSubtaskTree(value, existing, depth) {
+    depth = depth || 0;
+    if (depth > 8) return [];
+    var incoming = subtaskRows(value);
+    var previous = Array.isArray(existing) ? existing : [];
+    return incoming.slice(0, 200).map(function (raw, index) {
+      if (typeof raw === 'string') raw = { title: raw };
+      if (!raw || typeof raw !== 'object') return null;
+      var title = String(raw.title || raw.name || '').trim();
+      if (!title) return null;
+      var prior = (raw.id && previous.find(function (x) { return String(x.id) === String(raw.id); })) ||
+        previous.find(function (x) { return String(x.title || '').trim() === title; }) || {};
+      var optional = raw.optional !== undefined ? !!raw.optional :
+        (raw.required !== undefined ? raw.required === false : !!prior.optional);
+      var required = raw.required !== undefined ? !!raw.required : !optional;
+      var children = raw.children !== undefined ? raw.children : (raw.subtasks !== undefined ? raw.subtasks : prior.children);
+      var sources = Array.isArray(raw.sources) ? raw.sources : (Array.isArray(prior.sources) ? prior.sources : []);
       return {
-        id: s.id || prev.id || uid(), title: s.title,
-        desc: s.desc !== undefined ? String(s.desc || '') : (prev.desc || ''),
-        done: s.done !== undefined ? !!s.done : !!prev.done,
-        source: opts.source || prev.source || '', optional: !!s.optional, sort: i + 1
+        id: String(raw.id || prior.id || uid()),
+        title: title,
+        desc: raw.desc !== undefined ? String(raw.desc || '') : String(prior.desc || ''),
+        done: raw.done !== undefined ? (raw.done ? 1 : 0) : (prior.done ? 1 : 0),
+        required: required,
+        optional: !required,
+        children_mode: String(raw.children_mode || prior.children_mode || 'sequence') === 'parallel' ? 'parallel' : 'sequence',
+        children: normalizeSubtaskTree(children, prior.children, depth + 1),
+        sources: sources.map(function (source) {
+          return { type: String(source.type || 'link'), title: String(source.title || ''), url: String(source.url || '') };
+        }).filter(function (source) { return source.title || source.url; }),
+        source: String(raw.source !== undefined ? raw.source : (prior.source || '')),
+        sort: index + 1
       };
+    }).filter(Boolean);
+  }
+  function normalizeSubs(value, existing, opts) {
+    opts = opts || {};
+    var base = value === undefined ? (existing || []) : subtaskRows(value);
+    var optional = opts.optional === undefined ? [] : subtaskRows(opts.optional).map(function (row) {
+      if (typeof row === 'string') row = { title: row };
+      return Object.assign({}, row, { optional: true, required: false });
+    });
+    return normalizeSubtaskTree(base.concat(optional), existing, 0).map(function (row, index) {
+      if (opts.source && !row.source) row.source = String(opts.source);
+      row.sort = index + 1;
+      return row;
     });
   }
+  function subtaskComplete(item) {
+    return !!(item && item.done && requiredSubtasksComplete(item.children || []));
+  }
+  function requiredSubtasksComplete(list) {
+    return (Array.isArray(list) ? list : []).every(function (item) {
+      return item.required === false || item.optional || subtaskComplete(item);
+    });
+  }
+  function toggleSubtaskTree(list, id, done, mode) {
+    var items = Array.isArray(list) ? list : [];
+    var found = false;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (String(item.id) === String(id)) {
+        if (done && mode === 'sequence') {
+          for (var j = 0; j < i; j++) {
+            if (items[j].required !== false && !items[j].optional && !subtaskComplete(items[j])) {
+              throw new Error('أنجز الخطوة السابقة أولاً');
+            }
+          }
+          if (item.required !== false && !requiredSubtasksComplete(item.children || [])) {
+            throw new Error('أكمل الخطوات الداخلية المطلوبة أولاً');
+          }
+        }
+        item.done = done ? 1 : 0;
+        item.completed_at = done ? now() : null;
+        found = true;
+        break;
+      }
+      var childMode = item.children_mode || mode || 'sequence';
+      if (toggleSubtaskTree(item.children || [], id, done, childMode)) {
+        found = true;
+        break;
+      }
+    }
+    return found;
+  }
   function addTask(b) {
+    function addTask(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var t = {
@@ -610,7 +698,10 @@
   function toggleTask(id, done) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    if (done && (t.subs || []).some(function (s) { return !s.optional && !s.done; })) {
+    var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
+    var requiredTree = projectTask ? projectTask.subtasks : t.subs;
+    var subtasksRequired = !projectTask || (projectTask.subtasks_required !== false && projectTask.subtasks_required !== 0 && projectTask.subtasks_required !== '0');
+    if (done && subtasksRequired && !requiredSubtasksComplete(requiredTree || [])) {
       throw new Error('أكمل جميع الخطوات الفرعية المطلوبة قبل إكمال المهمة الرئيسية');
     }
     if (done && Math.max(1, num(t.need, 1)) > 1 && num(t.done_count, 0) < num(t.need, 1)) {
@@ -639,18 +730,30 @@
   function toggleSubtask(taskId, subId, done) {
     var t = find(db.tasks, taskId);
     if (!t) throw new Error('المهمة غير موجودة');
-    var subs = normalizeSubs(t.subs, t.subs);
-    var hit = false;
-    var target = subs.find(function (s) { return String(s.id) === String(subId); });
-    if (target && done && (t.subs_mode || 'sequence') === 'sequence' && !target.optional) {
-      var blocked = subs.some(function (s) {
-        return !s.optional && (s.sort || 0) < (target.sort || 0) && !s.done;
-      });
-      if (blocked) throw new Error('أنجز الخطوة السابقة أولاً');
-    }
-    subs.forEach(function (s) { if (String(s.id) === String(subId)) { s.done = done ? 1 : 0; hit = true; } });
+    var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
+    var subs = normalizeSubs(projectTask ? projectTask.subtasks : t.subs, projectTask ? projectTask.subtasks : t.subs);
+    var mode = projectTask ? (projectTask.subtasks_mode || 'sequence') : (t.subs_mode || 'sequence');
+    var hit = toggleSubtaskTree(subs, subId, done, mode);
     if (!hit) throw new Error('المهمة الفرعية غير موجودة');
-    t.subs = subs; save(); return clone(t);
+    if (projectTask) {
+      projectTask.subtasks = subs;
+      if (projectTask.subtasks_required !== false && !requiredSubtasksComplete(subs)) {
+        projectTask.completed_at = null;
+        db.tasks.forEach(function (row) {
+          if (row.source === 'project' && String(row.src_id) === String(projectTask.id)) row.done = 0;
+        });
+      }
+      db.tasks.forEach(function (row) {
+        if (row.source === 'project' && String(row.src_id) === String(projectTask.id) && !row.archived_at) {
+          row.subs = clone(subs);
+          row.subs_mode = mode;
+        }
+      });
+    } else {
+      t.subs = subs;
+      if (!requiredSubtasksComplete(subs)) t.done = 0;
+    }
+    save(); return clone(t);
   }
   function toggleHabit(id, done) {
     var o = find(db.habit_occ, id);
@@ -695,7 +798,11 @@
           .map(function (t) {
             return {
               id: t.id, title: t.title, desc: t.desc || '', days: t.days || '', days_arr: daysIn(t.days),
-              times: num(t.times, 1), done_count: projectTaskDone(t.id), mode: t.mode || 'sequence',
+              times: num(t.times, num(t.repeat_required, 1)), done_count: projectTaskDone(t.id), mode: t.mode || 'sequence',
+              repeat_required: num(t.times, num(t.repeat_required, 1)), repeat_done: projectTaskDone(t.id),
+              subtasks: normalizeSubs(t.subtasks, t.subtasks || []), subtasks_mode: t.subtasks_mode || 'sequence',
+              subtasks_required: t.subtasks_required !== false,
+              sources: Array.isArray(t.sources) ? clone(t.sources) : [],
               completed_at: t.completed_at || (projectTaskCompleted(t) ? 'completed' : null), hours: num(t.hours, 0)
             };
           })
@@ -821,9 +928,16 @@
   function updateProjectTask(id, b) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    ['title','desc','days','mode','completed_at'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
-    if (b.times !== undefined) t.times = Math.max(1, num(b.times, 1));
+    ['title','desc','days','mode','completed_at','subtasks_mode','subtasks_required'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
+    if (b.times !== undefined || b.repeat_required !== undefined) {
+      t.times = Math.max(1, num(b.repeat_required, num(b.times, 1)));
+      t.repeat_required = t.times;
+      if (projectTaskDone(id) < t.times) t.completed_at = null;
+    }
+    if (b.subtasks !== undefined) t.subtasks = normalizeSubs(b.subtasks, t.subtasks || []);
+    if (b.sources !== undefined) t.sources = Array.isArray(b.sources) ? clone(b.sources) : [];
     if (b.hours !== undefined) t.hours = Math.max(0, num(b.hours, 0));
+    if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) t.completed_at = null;
     save(); return clone(t);
   }
   function reorderProjectTasks(projectId, ids) {
@@ -846,7 +960,16 @@
   function toggleProjectTask(id) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    t.completed_at = t.completed_at ? null : now();
+    if (!t.completed_at) {
+      var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
+      if (requiredCount > 1 && projectTaskDone(id) < requiredCount) {
+        throw new Error('لم يكتمل عدد مرات التنفيذ المطلوب بعد');
+      }
+      if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) {
+        throw new Error('أكمل الخطوات الفرعية المطلوبة أولاً');
+      }
+      t.completed_at = now();
+    } else t.completed_at = null;
     save(); return clone(t);
   }
   function setProjectComplete(id, done) {
@@ -1594,12 +1717,17 @@
         desc: String(x.desc || x.description || ''),
         days: String(x.days || ''),
         times: required,
+        repeat_required: required,
+        repeat_done: completed,
         done_count: completed,
         mode: String(x.mode || x.task_mode || 'sequence'),
+        subtasks: normalizeSubs(x.subtasks !== undefined ? x.subtasks : x.subs, []),
+        subtasks_mode: String(x.subtasks_mode || 'sequence') === 'parallel' ? 'parallel' : 'sequence',
+        subtasks_required: x.subtasks_required !== false && x.subtasks_required !== 0 && x.subtasks_required !== '0',
+        sources: Array.isArray(x.sources) ? clone(x.sources) : [],
         hours: Math.max(0, num(x.hours, 0)),
-        completed_at: x.completed_at || (completed >= required ? 'completed' : null),
+        completed_at: x.completed_at || null,
         archived_at: x.archived_at || (x.archived ? now() : null),
-        /* تبقى الخطوات القديمة محفوظة حتى إن اختلفت واجهة إصدارها. */
         legacy_subtasks: clone(x.subtasks || x.subs || [])
       });
     });
@@ -1619,16 +1747,7 @@
         carried: x.carried ? 1 : 0,
         subs_mode: String(x.subs_mode || x.subtasks_mode || 'sequence'),
         subs_source: String(x.subs_source || x.subtask_source || ''),
-        subs: legacyRows(subs).map(function (s, j) {
-          return Object.assign({}, s, {
-            id: legacyId(s, 'legacy-subtask-' + i + '-' + j),
-            title: String(s.title || s.name || ''),
-            desc: String(s.desc || s.description || ''),
-            done: s.done ? 1 : 0,
-            optional: !!(s.optional || s.required === false),
-            sort: num(s.sort, j + 1)
-          });
-        }).filter(function (s) { return !!s.title; }),
+        subs: normalizeSubs(subs, []),
         sort: num(x.sort, i + 1),
         archived_at: x.archived_at || (x.archived ? now() : null)
       });

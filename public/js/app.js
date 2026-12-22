@@ -386,7 +386,7 @@
       '<p class="count">يمكن إضافة خطوات داخل كل خطوة، وتحديد المطلوب والاختياري وترتيب التنفيذ في كل مستوى.</p></div>' +
       '<div class="field"><label>مصدر عام للخطوات (اختياري)</label><input class="input" id="t-subsource" value="' + esc(t ? t.subs_source || '' : '') + '"></div>' +
       '<div class="field"><label>المشروع</label><select class="input" id="t-project"><option value="">بدون مشروع</option>' +
-        projects.map(function (p) { return '<option value="' + p.id + '"' + (t && String(t.project_id) === String(p.id) ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') +
+        projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (t && String(t.project_id) === String(p.id) ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') +
       '</select></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveTask(' + (t ? jsString(t.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
@@ -571,7 +571,7 @@
     openModal(g ? 'تعديل الهدف' : 'هدف جديد',
       '<div class="field"><label>العنوان</label><input class="input" id="g-title" value="' + esc(g ? g.title : '') + '"></div>' +
       '<div class="field"><label>القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
-        values.map(function (v) { return '<option value="' + v.id + '"' + (g && g.value_id === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
+        values.map(function (v) { return '<option value="' + esc(v.id) + '"' + (g && g.value_id === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
       '<div class="field"><label>معيار قياس الإنجاز</label><textarea class="input" id="g-measure" rows="2">' + esc(g ? g.measure : '') + '</textarea></div>' +
       '<div class="grid grid-2"><div class="field"><label>تاريخ البداية</label><input class="input" type="date" id="g-start" value="' + esc(start) + '"></div>' +
@@ -703,7 +703,7 @@
     if (!goals.length) return toast('أضف هدفًا أولًا', 'bad');
     openModal('تقييم هدف',
       '<div class="field"><label>الهدف</label><select class="input" id="e-goal">' +
-        goals.map(function (g) { return '<option value="' + g.id + '">' + esc(g.title) + '</option>'; }).join('') + '</select></div>' +
+        goals.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.title) + '</option>'; }).join('') + '</select></div>' +
       '<div class="grid grid-2"><div class="field"><label>النسبة المحققة (%)</label><input class="input" type="number" min="0" max="100" id="e-score" value="50"></div>' +
       '<div class="field"><label>التاريخ</label><input class="input" type="date" id="e-date" value="' + S.todayStr() + '"></div></div>' +
       '<div class="field"><label>ملاحظات التقييم</label><textarea class="input" id="e-notes" rows="3" placeholder="ما الذي تحقق فعليًا؟ وما الفرق عن التقييم السابق؟"></textarea></div>' +
@@ -1164,7 +1164,7 @@
     openModal('ربط مصادر بالمشروع',
       '<p class="muted">المشروع: ' + esc(p.name) + '</p>' +
       '<div class="field"><label>اختر مصدرًا من مكتبتك</label><select class="input" id="res-lib">' +
-        available.map(function (l) { return '<option value="' + l.id + '">' + esc(l.title) + ' — ' + esc(l.kind) + '</option>'; }).join('') +
+        available.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.title) + ' — ' + esc(l.kind) + '</option>'; }).join('') +
       '</select></div>' +
       (available.length ? '' : '<div class="muted">كل مصادرك مرتبطة بهذا المشروع بالفعل.</div>') +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveProjectResources(' + jsString(projectId) + ')">ربط</button>' +
@@ -1192,7 +1192,7 @@
         esc(s ? s.tasks.map(function (t) { return t.title; }).join('\n') : '') + '</textarea></div>' +
       '<div class="field"><label>مصادر المادة من المكتبة</label><select class="input" id="su-library" multiple size="4">' +
         S.getLibrary().map(function (l) {
-          return '<option value="' + l.id + '"' + (selected.indexOf(String(l.id)) >= 0 ? ' selected' : '') + '>' + esc(l.title) + ' — ' + esc(l.kind) + '</option>';
+          return '<option value="' + esc(l.id) + '"' + (selected.indexOf(String(l.id)) >= 0 ? ' selected' : '') + '>' + esc(l.title) + ' — ' + esc(l.kind) + '</option>';
         }).join('') + '</select></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveStudySubject(' + jsString(projectId) + ',' + (s ? jsString(s.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
@@ -1297,18 +1297,18 @@
               <div class="field"><label>المشروع (اختياري)</label>
                 <select class="input" id="timer-project" onchange="NoorApp.timerProjectChanged()">
                   <option value="">— بدون مشروع —</option>
-                  ${projects.map(function (p) { return `<option value="${p.id}"${String(t.projectId) === String(p.id) ? ' selected' : ''}>${esc(p.name)}</option>`; }).join('')}
+                  ${projects.map(function (p) { return `<option value="${esc(p.id)}"${String(t.projectId) === String(p.id) ? ' selected' : ''}>${esc(p.name)}</option>`; }).join('')}
                 </select>
               </div>
               ${subject ? `<div class="field"><label>المادة</label>
                 <select class="input" id="timer-subject" onchange="NoorApp.timerSubjectChanged()">
-                  ${project.study.map(function (x) { return `<option value="${x.id}"${String(subject.id) === String(x.id) ? ' selected' : ''}>${esc(x.name)}</option>`; }).join('')}
+                  ${project.study.map(function (x) { return `<option value="${esc(x.id)}"${String(subject.id) === String(x.id) ? ' selected' : ''}>${esc(x.name)}</option>`; }).join('')}
                 </select>
               </div>` : ''}
               <div class="field"><label>مهمة اليوم (اختياري)</label>
                 <select class="input" id="timer-task" onchange="NoorApp.timerTaskChanged()">
                   <option value="">— بدون مهمة —</option>
-                  ${dayTasks.map(function (x) { return `<option value="${x.id}"${t.taskId === x.id ? ' selected' : ''}>${esc(x.title)}</option>`; }).join('')}
+                  ${dayTasks.map(function (x) { return `<option value="${esc(x.id)}"${t.taskId === x.id ? ' selected' : ''}>${esc(x.title)}</option>`; }).join('')}
                 </select>
               </div>
               <div class="field"><label>ماذا تعمل الآن؟</label><input class="input" id="timer-title" value="${esc(t.title)}" placeholder="عنوان الجلسة"></div>
@@ -1704,7 +1704,7 @@
     openModal('رغبة جديدة', '<div class="field"><label>ما الذي تريد الحصول عليه؟</label><input class="input" id="d-text"></div>' +
       '<div class="field"><label>النسبة المستهدفة (%)</label><input class="input" type="number" min="1" max="100" id="d-target" value="80"></div>' +
       '<div class="field"><label>تحدٍ مرتبط بالمكافأة (اختياري)</label><select class="input" id="d-challenge"><option value="">بدون تحدٍ</option>' +
-        S.getChallenges().map(function (c) { return '<option value="' + c.id + '">' + esc(c.title) + '</option>'; }).join('') + '</select></div>' +
+        S.getChallenges().map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.title) + '</option>'; }).join('') + '</select></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveDesire()">حفظ</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveDesire() {
@@ -2046,7 +2046,7 @@
       <div class="field"><label>ملخص الكتاب / أهم ما تعلمته</label><textarea class="input" id="l-summary" rows="3">${item ? esc(item.summary || '') : ''}</textarea></div>
       <div class="grid grid-2">
         <div class="field"><label>الوسوم</label><input class="input" id="l-tags" value="${item ? esc(item.tags || '') : ''}" placeholder="وسم1، وسم2"></div>
-        <div class="field"><label>اربط بالمشاريع (اختياري)</label><select class="input" id="l-projects" multiple size="3">${projects.map(function (p) { return `<option value="${p.id}"${linked.indexOf(String(p.id)) >= 0 ? ' selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select></div>
+        <div class="field"><label>اربط بالمشاريع (اختياري)</label><select class="input" id="l-projects" multiple size="3">${projects.map(function (p) { return `<option value="${esc(p.id)}"${linked.indexOf(String(p.id)) >= 0 ? ' selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select></div>
       </div>
       <div class="field"><label>ملاحظات</label><textarea class="input" id="l-notes" rows="2">${item ? esc(item.notes || '') : ''}</textarea></div>
       <div class="modal-actions">
@@ -2159,7 +2159,7 @@
       '<div class="grid grid-2"><div class="field"><label>التصنيف</label><input class="input" id="x-cat" value="تجربة" list="x-cats"><datalist id="x-cats">' +
         ['تجربة','درس','ملاحظة','طريقة','خطأ','نجاح'].map(function (c) { return '<option value="' + c + '">'; }).join('') + '</datalist></div>' +
       '<div class="field"><label>الهدف (اختياري)</label><select class="input" id="x-goal"><option value="">بدون هدف</option>' +
-        S.getGoals().map(function (g) { return '<option value="' + g.id + '">' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
+        S.getGoals().map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="field"><label>الوسوم</label><input class="input" id="x-tags"></div>' +
       '<div class="field"><label>ما الذي تعلمته؟</label><textarea class="input" id="x-body" rows="6"></textarea></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveExperience()">حفظ</button>' +
@@ -2220,25 +2220,25 @@
     openModal('الإعدادات',
       '<div class="grid grid-2">' +
         '<div class="field"><label>بداية خطة نور</label><input class="input" type="date" id="s-plan-start" value="' + (s.plan_start || S.todayStr()) + '"></div>' +
-        '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + s.daily_threshold + '"></div>' +
-        '<div class="field"><label>هدف المكافأة (%)</label><input class="input" type="number" id="s-reward" value="' + s.reward_threshold + '"></div>' +
-        '<div class="field"><label>هدف الوقت يوميًا (د)</label><input class="input" type="number" id="s-dmin" value="' + s.daily_target_min + '"></div>' +
-        '<div class="field"><label>هدف الوقت أسبوعيًا (د)</label><input class="input" type="number" id="s-wmin" value="' + s.weekly_target_min + '"></div>' +
-        '<div class="field"><label>مدة التركيز (د)</label><input class="input" type="number" id="s-focus" value="' + s.focus_min + '"></div>' +
-        '<div class="field"><label>جلسة 90 دقيقة (د)</label><input class="input" type="number" id="s-90" value="' + s.session_90_min + '"></div>' +
-        '<div class="field"><label>المنبه (د)</label><input class="input" type="number" min="1" id="s-alarm" value="' + s.alarm_min + '"></div>' +
+        '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + esc(s.daily_threshold) + '"></div>' +
+        '<div class="field"><label>هدف المكافأة (%)</label><input class="input" type="number" id="s-reward" value="' + esc(s.reward_threshold) + '"></div>' +
+        '<div class="field"><label>هدف الوقت يوميًا (د)</label><input class="input" type="number" id="s-dmin" value="' + esc(s.daily_target_min) + '"></div>' +
+        '<div class="field"><label>هدف الوقت أسبوعيًا (د)</label><input class="input" type="number" id="s-wmin" value="' + esc(s.weekly_target_min) + '"></div>' +
+        '<div class="field"><label>مدة التركيز (د)</label><input class="input" type="number" id="s-focus" value="' + esc(s.focus_min) + '"></div>' +
+        '<div class="field"><label>جلسة 90 دقيقة (د)</label><input class="input" type="number" id="s-90" value="' + esc(s.session_90_min) + '"></div>' +
+        '<div class="field"><label>المنبه (د)</label><input class="input" type="number" min="1" id="s-alarm" value="' + esc(s.alarm_min) + '"></div>' +
         '<div class="field"><label>مشاريع الهدف نفسه</label><select class="input" id="s-parallel">' +
           '<option value="0"' + (Number(s.parallel_projects) !== 1 ? ' selected' : '') + '>متسلسلة (واحد في الوقت)</option>' +
           '<option value="1"' + (Number(s.parallel_projects) === 1 ? ' selected' : '') + '>متزامنة عند الطلب</option></select></div>' +
         '<div class="field"><label>يوم العطلة</label><select class="input" id="s-rest">' + S.WEEKDAYS.map(function (w, i) {
           return '<option value="' + i + '"' + (Number(s.rest_day) === i ? ' selected' : '') + '>' + w + '</option>';
         }).join('') + '</select></div>' +
-        '<div class="field"><label>بداية دورة كسر الحدود</label><input class="input" type="date" id="s-cycle" value="' + s.cycle_start + '"></div>' +
-        '<div class="field"><label>تكرار كسر الحدود (أيام)</label><input class="input" type="number" min="2" id="s-bcycle" value="' + s.barrier_cycle + '"></div>' +
-        '<div class="field"><label>استراحة قصيرة (د)</label><input class="input" type="number" id="s-short" value="' + s.short_break_min + '"></div>' +
-        '<div class="field"><label>استراحة طويلة (د)</label><input class="input" type="number" id="s-long" value="' + s.long_break_min + '"></div>' +
-        '<div class="field"><label>دورات قبل الاستراحة الطويلة</label><input class="input" type="number" id="s-cycles" value="' + s.cycles_per_long + '"></div>' +
-        '<div class="field"><label>حد مهام كسر الحدود</label><input class="input" type="number" id="s-barrier" value="' + s.barrier_limit + '"></div>' +
+        '<div class="field"><label>بداية دورة كسر الحدود</label><input class="input" type="date" id="s-cycle" value="' + esc(s.cycle_start) + '"></div>' +
+        '<div class="field"><label>تكرار كسر الحدود (أيام)</label><input class="input" type="number" min="2" id="s-bcycle" value="' + esc(s.barrier_cycle) + '"></div>' +
+        '<div class="field"><label>استراحة قصيرة (د)</label><input class="input" type="number" id="s-short" value="' + esc(s.short_break_min) + '"></div>' +
+        '<div class="field"><label>استراحة طويلة (د)</label><input class="input" type="number" id="s-long" value="' + esc(s.long_break_min) + '"></div>' +
+        '<div class="field"><label>دورات قبل الاستراحة الطويلة</label><input class="input" type="number" id="s-cycles" value="' + esc(s.cycles_per_long) + '"></div>' +
+        '<div class="field"><label>حد مهام كسر الحدود</label><input class="input" type="number" id="s-barrier" value="' + esc(s.barrier_limit) + '"></div>' +
       '</div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveSettings()">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.importData()">استيراد</button>' +

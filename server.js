@@ -30,7 +30,12 @@ const { DatabaseSync } = require('node:sqlite');
 const ROOT = path.join(__dirname, 'public');
 const DB_PATH = process.env.NOOR_DB ? path.resolve(process.env.NOOR_DB) : path.join(__dirname, 'noor.db');
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = String(process.env.HOST || '127.0.0.1').trim().toLowerCase();
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+if (!LOOPBACK_HOSTS.has(HOST)) {
+  console.error('✗ لأمان بيانات نور، يعمل الخادم على جهازك فقط (127.0.0.1 أو ::1). لا تسمح بربطه بعنوان شبكي عام.');
+  process.exit(1);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

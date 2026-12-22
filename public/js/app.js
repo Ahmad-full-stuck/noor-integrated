@@ -45,6 +45,10 @@
       return esc(parsed.href);
     } catch (_) { return ''; }
   }
+  function safeColor(value) {
+    var color = String(value == null ? '' : value).trim();
+    return /^#[0-9a-f]{6}$/i.test(color) ? color : '#B85C38';
+  }
   function nl2br(s) { return esc(s).replace(/\n/g, '<br>'); }
   function toast(msg, type) {
     var t = document.createElement('div');
@@ -776,16 +780,16 @@
       var focus = projectFocusMinutes(p.id);
       var subText = p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز';
       var isMedia = p.type !== 'عام';
-      var cover = isMedia && p.cover ? `<div class="pcard-cover"><img src="${esc(p.cover)}" alt="" loading="lazy" onerror="this.closest('.pcard-cover').style.display='none'"></div>` : '';
+      var cover = isMedia && safeHttpUrl(p.cover) ? `<div class="pcard-cover"><img src="${safeHttpUrl(p.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.pcard-cover').style.display='none'"></div>` : '';
       var rating = p.rating > 0 ? `<span class="stars" title="${p.rating} من 5">${libStarsHTML(p.rating)}</span>` : '';
-      var mediaMeta = (isMedia && (p.author || p.rating > 0)) ? `<div class="pcard-meta">${p.author ? `<span class="pcard-author">${pt.icon} ${esc(p.author)}</span>` : ''}${rating}</div>` : '';
+      var mediaMeta = (isMedia && (p.author || p.rating > 0)) ? `<div class="pcard-meta">${p.author ? `<span class="pcard-author">${esc(pt.icon)} ${esc(p.author)}</span>` : ''}${rating}</div>` : '';
       var weekTag = p.type === 'عادة' ? ('أيام: ' + daysLabel(p.days)) : (g ? (goalStart + (goalEnd ? ' — ' + goalEnd : '')) :
         (projectStart ? (projectStart + (projectEnd ? ' — ' + projectEnd : ' — مفتوح')) : (p.duration ? '⏱ ' + p.duration + ' يوم' : '')));
       return `
-      <div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${esc(p.color) || '#B85C38'}" onclick="NoorApp.openProjectTasks(${jsString(p.id)})" title="اضغط للدخول إلى المشروع وتعديل مهامه">
+      <div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${safeColor(p.color)}" onclick="NoorApp.openProjectTasks(${jsString(p.id)})" title="اضغط للدخول إلى المشروع وتعديل مهامه">
         ${cover}
         <div class="pcard-top">
-          <div class="item-ic">${pt.icon}</div>
+          <div class="item-ic">${esc(pt.icon)}</div>
           <div class="item-body">
             <div class="item-title">${esc(p.name)}${p.focused ? ' <span class="tag gold" style="font-size:var(--fs-xs);padding:1px 6px;vertical-align:middle">مركّز</span>' : ''}</div>
             <div class="item-sub">${esc(subText)}</div>
@@ -794,7 +798,7 @@
         </div>
         <div class="pcard-tags">
           <span>
-            <span class="chip ${p.type === 'كتاب' ? 'chip-blue' : (p.type === 'فيديو' ? 'chip-warn' : 'chip-gray')}">${pt.icon} ${esc(pt.title)}</span>
+            <span class="chip ${p.type === 'كتاب' ? 'chip-blue' : (p.type === 'فيديو' ? 'chip-warn' : 'chip-gray')}">${esc(pt.icon)} ${esc(pt.title)}</span>
             <span class="tag ${inWindow ? 'gold' : 'blue'}">${inWindow && projectInWindow ? 'ضمن المدة الزمنية' : (today < (projectStart || goalStart || today) ? 'لم يبدأ بعد' : 'خارج المدة')}</span>
             ${weekTag ? `<span class="tag gray">${weekTag}</span>` : ''}
             <span class="tag gray">${esc(taskSummary)}</span>
@@ -852,10 +856,10 @@
     var linked = p.library || [];
     openModal(p.name, `
       <div style="display:flex;gap:12px;align-items:start;margin-bottom:16px;flex-wrap:wrap">
-        <span class="item-ic" style="--box-color:${esc(p.color) || '#B85C38'}">${pt.icon}</span>
+        <span class="item-ic" style="--box-color:${safeColor(p.color)}">${esc(pt.icon)}</span>
         <div style="flex:1;min-width:200px">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
-            <span class="chip chip-xs">${pt.icon} ${esc(pt.title)}</span>
+            <span class="chip chip-xs">${esc(pt.icon)} ${esc(pt.title)}</span>
             ${p.completed_at ? '<span class="chip chip-xs" style="background:var(--green);color:var(--white)">✓ مُنجز</span>' : ''}
             ${p.goal_title ? `<span class="chip chip-xs chip-auto">🎯 ${esc(p.goal_title)}</span>` : ''}
             <span class="count">${(p.tasks || []).length} مهمة · ${doneTasks} منجزة${p.duration ? ' · ' + p.duration + ' يوم' : ''}</span>
@@ -1626,10 +1630,10 @@
         ${cardHead('🗓', 'مقارنة فترتين مخصصتين', 'حدد تاريخ بداية ونهاية لكل فترة وقارن الإنجاز والوقت', '')}
         <div class="card-body">
           <div class="grid grid-2 custom-compare-fields">
-            <div class="field"><label>بداية الفترة الأولى</label><input class="input" type="date" id="compare-a-from" value="${compareStartA}"></div>
-            <div class="field"><label>نهاية الفترة الأولى</label><input class="input" type="date" id="compare-a-to" value="${compareEndA}"></div>
-            <div class="field"><label>بداية الفترة الثانية</label><input class="input" type="date" id="compare-b-from" value="${compareStartB}"></div>
-            <div class="field"><label>نهاية الفترة الثانية</label><input class="input" type="date" id="compare-b-to" value="${compareEndB}"></div>
+            <div class="field"><label>بداية الفترة الأولى</label><input class="input" type="date" id="compare-a-from" value="${esc(compareStartA)}"></div>
+            <div class="field"><label>نهاية الفترة الأولى</label><input class="input" type="date" id="compare-a-to" value="${esc(compareEndA)}"></div>
+            <div class="field"><label>بداية الفترة الثانية</label><input class="input" type="date" id="compare-b-from" value="${esc(compareStartB)}"></div>
+            <div class="field"><label>نهاية الفترة الثانية</label><input class="input" type="date" id="compare-b-to" value="${esc(compareEndB)}"></div>
           </div>
           <div class="meta-line"><button class="btn" onclick="NoorApp.compareCustomStats()">قارن الفترتين</button></div>
           <div id="customCompareResult" class="custom-compare-result" aria-live="polite"><p class="muted">اختر الفترتين واضغط «قارن الفترتين» لعرض الفرق الفعلي بينهما.</p></div>
@@ -2039,7 +2043,7 @@
         <div class="field"><label>المؤلف / المتحدث</label><input class="input" id="l-author" value="${item ? esc(item.author || '') : ''}"></div>
       </div>
       <div class="grid grid-2">
-        <div class="field"><label>التقييم (من 5 نجوم)</label><input class="input" id="l-rating" type="number" min="0" max="5" step="1" value="${item ? (item.rating || 0) : 0}"></div>
+        <div class="field"><label>التقييم (من 5 نجوم)</label><input class="input" id="l-rating" type="number" min="0" max="5" step="1" value="${item ? Math.max(0, Math.min(5, Number(item.rating) || 0)) : 0}"></div>
         <div class="field"><label>رابط صورة الغلاف (اختياري)</label><input class="input" id="l-cover" dir="ltr" value="${item ? esc(item.cover || '') : ''}" placeholder="https://..."></div>
       </div>
       <div class="field"><label>الرابط أو ملف PDF (رابط يوتيوب يُشغَّل داخل النظام)</label><input class="input" id="l-link" dir="ltr" value="${item ? esc(item.link || '') : ''}" placeholder="https://..."></div>
@@ -2219,7 +2223,7 @@
     var s = S.getSettings();
     openModal('الإعدادات',
       '<div class="grid grid-2">' +
-        '<div class="field"><label>بداية خطة نور</label><input class="input" type="date" id="s-plan-start" value="' + (s.plan_start || S.todayStr()) + '"></div>' +
+        '<div class="field"><label>بداية خطة نور</label><input class="input" type="date" id="s-plan-start" value="' + esc(s.plan_start || S.todayStr()) + '"></div>' +
         '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + esc(s.daily_threshold) + '"></div>' +
         '<div class="field"><label>هدف المكافأة (%)</label><input class="input" type="number" id="s-reward" value="' + esc(s.reward_threshold) + '"></div>' +
         '<div class="field"><label>هدف الوقت يوميًا (د)</label><input class="input" type="number" id="s-dmin" value="' + esc(s.daily_target_min) + '"></div>' +

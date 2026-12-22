@@ -219,6 +219,12 @@ test('task carryover freezes the previous day and keeps weekly and period histor
   const historicalAgain = store.stats().week.find(item => item.date === yesterday);
   assert.equal(historicalAgain.total, 1);
   assert.equal(historicalAgain.done, 0, 'completing the carried task today must not rewrite yesterday');
+
+  store.archiveTask(overdue.id);
+  store.daily();
+  const afterArchive = store.stats().week.find(item => item.date === yesterday);
+  assert.equal(afterArchive.total, 1);
+  assert.equal(afterArchive.done, 0, 'reopening the day must not rewrite a finalized snapshot after archiving');
 });
 
 test('habit projects generate only on configured weekdays and stop after their duration', async () => {

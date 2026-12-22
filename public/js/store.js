@@ -363,6 +363,8 @@
   }
   function daily() {
     var today = todayStr();
+    /* ثبّت آخر حالة لكل يوم مضى قبل نقل المهام المتأخرة إلى اليوم الحالي. */
+    finalizePastSnapshots(today);
     var carried = 0, generated = 0, wd = weekdayOf(today);
     var isRest = Number(db.settings.rest_day) === wd;
     var cycle = Math.max(1, num(db.settings.barrier_cycle, 3));
@@ -1486,7 +1488,7 @@
   }
 
   /* ===== الإحصائيات ===== */
-  function dayCompletion(date) {
+  function calculateDayCompletion(date) {
     var tasks = db.tasks.filter(function (t) { return t.date === date && !t.archived_at; });
     var habits = db.habit_occ.filter(function (o) { return o.date === date; });
     var total = tasks.length + habits.length;
@@ -1512,8 +1514,42 @@
       date: date, total: total, done: done, pct: total ? Math.round(done / total * 100) : 0,
       minutes: Math.round(focusSeconds / 6) / 10,
       break_minutes: Math.round(breakSeconds / 6) / 10,
+      focus_seconds: focusSeconds, break_seconds: breakSeconds,
       sessions: sessions.length, break_sessions: breakSessions.length, subs: subs
     };
+  }
+  function dayCompletion(date) {
+    var target = String(date || todayStr()).slice(0, 10);
+    if (target < todayStr()) {
+      var saved = db.snapshots.find(function (snapshot) { return snapshot.date === target && snapshot.stats; });
+      if (saved) {
+        return Object.assign({
+          date: target, break_minutes: 0, focus_seconds: null, break_seconds: null,
+          sessions: 0, break_sessions: 0, subs: { total: 0, done: 0 }
+        }, clone(saved.stats), { date: target });
+      }
+    }
+    return calculateDayCompletion(target);
+  }
+  function finalizePastSnapshots(beforeDate) {
+    var dates = Object.create(null);
+    function collect(date) {
+      var value = String(date || '').slice(0, 10);
+      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value) && value < beforeDate) dates[value] = true;
+    }
+    db.tasks.forEach(function (task) { if (!task.archived_at) collect(task.date); });
+    db.habit_occ.forEach(function (occurrence) { collect(occurrence.date); });
+    db.sessions.forEach(function (session) { collect(session.date); });
+    Object.keys(dates).sort().forEach(function (date) {
+      var snapshot = db.snapshots.find(function (item) { return item.date === date; });
+      var finalStats = calculateDayCompletion(date);
+      if (snapshot) {
+        snapshot.stats = finalStats;
+        snapshot.finalized_at = now();
+      } else {
+        db.snapshots.push({ id: uid(), date: date, stats: finalStats, created_at: now(), finalized_at: now() });
+      }
+    });
   }
   function getSnapshots() { return clone(db.snapshots.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })); }
   function saveSnapshot() {
@@ -1547,25 +1583,26 @@
     });
   }
   function periodStats(from, to) {
-    var tasks = db.tasks.filter(function (t) { return t.date >= from && t.date <= to && !t.archived_at; });
-    var habits = db.habit_occ.filter(function (o) { return o.date >= from && o.date <= to; });
-    var sessions = db.sessions.filter(function (s) { return s.date >= from && s.date <= to; });
-    var total = tasks.length + habits.length;
-    var done = tasks.filter(function (t) { return t.done; }).length + habits.filter(function (o) { return o.done; }).length;
-    var isBreak = function (session) { return ['break', 'short', 'long', 'short_break', 'long_break'].indexOf(session.mode) >= 0; };
-    var seconds = function (session) {
-      return session.actual_seconds === undefined
-        ? Math.max(0, num(session.minutes, 0) * 60)
-        : Math.max(0, num(session.actual_seconds, 0));
-    };
-    var breakSessions = sessions.filter(isBreak);
+    var total = 0, done = 0, focusSeconds = 0, breakSeconds = 0;
+    var sessions = 0, breakSessions = 0;
+    var date = from, guard = 0;
+    while (date <= to && guard < 36600) {
+      var day = dayCompletion(date);
+      total += num(day.total, 0);
+      done += num(day.done, 0);
+      focusSeconds += day.focus_seconds == null ? num(day.minutes, 0) * 60 : num(day.focus_seconds, 0);
+      breakSeconds += day.break_seconds == null ? num(day.break_minutes, 0) * 60 : num(day.break_seconds, 0);
+      sessions += num(day.sessions, 0);
+      breakSessions += num(day.break_sessions, 0);
+      date = addDays(date, 1);
+      guard++;
+    }
     return {
       from: from, to: to, total: total, done: done,
       pct: total ? Math.round(done / total * 100) : 0,
-      minutes: Math.round(sessions.filter(function (session) { return !isBreak(session); })
-        .reduce(function (sum, session) { return sum + seconds(session); }, 0) / 6) / 10,
-      break_minutes: Math.round(breakSessions.reduce(function (sum, session) { return sum + seconds(session); }, 0) / 6) / 10,
-      sessions: sessions.length, break_sessions: breakSessions.length
+      minutes: Math.round(focusSeconds / 6) / 10,
+      break_minutes: Math.round(breakSeconds / 6) / 10,
+      sessions: sessions, break_sessions: breakSessions
     };
   }
   function compareRanges(fromA, toA, fromB, toB) {

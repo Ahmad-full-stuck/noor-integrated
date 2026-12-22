@@ -94,3 +94,51 @@ test('imported IDs in option values and project cover URLs are escaped or valida
   assert.match(appSource, /<option value="' \+ esc\(v\.id\) \+ '/);
   assert.match(appSource, /safeHttpUrl\(p\.cover\)/);
 });
+
+test('goal timeline exposes automatic and manual scheduling without discarding saved dates', () => {
+  assert.ok(appSource.includes('value="duration"'));
+  assert.ok(appSource.includes('value="range"'));
+  assert.ok(appSource.includes('schedule_mode: scheduleMode'));
+  assert.ok(appSource.includes('g.measure'));
+  assert.ok(appSource.includes('g.duration_days'));
+  assert.ok(appSource.includes('معايير قياس الإنجاز أو الاختبار النهائي'));
+  assert.ok(appSource.includes("function goalAutoStartPreview(goalId)"));
+});
+
+test('goal timeline supports pointer movement, keyboard dates and accessible ordering controls', () => {
+  assert.ok(appSource.includes('data-goal-order-handle'));
+  assert.ok(appSource.includes('data-goal-move="up"'));
+  assert.ok(appSource.includes('data-goal-move="down"'));
+  assert.ok(appSource.includes("event.altKey"));
+  assert.ok(appSource.includes("event.key === 'ArrowRight'"));
+  assert.ok(appSource.includes("event.key === 'ArrowLeft'"));
+  assert.ok(appSource.includes("bar.addEventListener('pointerdown'"));
+  assert.ok(appSource.includes("bar.addEventListener('pointerup'"));
+  assert.ok(appSource.includes('S.reorderGoals(ids)'));
+});
+
+test('timeline layout uses its own horizontal scroller at narrow widths', () => {
+  const polishSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'polish.css'),
+    'utf8'
+  );
+  assert.match(polishSource, /\.goal-time-scroll\s*\{[^}]*overflow-x:\s*auto/s);
+  assert.match(polishSource, /\.goal-time-canvas\s*\{[^}]*min-width:\s*760px/s);
+  assert.match(polishSource, /\.goal-time-bar\s*\{[^}]*touch-action:\s*pan-y/s);
+  assert.match(polishSource, /\.goal-order-actions button\s*\{[^}]*min-width:\s*28px/s);
+  assert.match(polishSource, /\.goal-time-axis\s*\{[^}]*margin-inline-end:\s*260px/s);
+});
+
+test('goal planning assets receive fresh cache versions after a behavior change', () => {
+  const indexSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'index.html'),
+    'utf8'
+  );
+  const lockSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'js', 'lock.js'),
+    'utf8'
+  );
+  assert.match(indexSource, /css\/polish\.css\?v=2/);
+  assert.match(lockSource, /js\/store\.js\?v=21/);
+  assert.match(lockSource, /js\/app\.js\?v=20/);
+});

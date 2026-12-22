@@ -1341,10 +1341,9 @@
     startTimerTicking();
     updateTimerRing();
   }
-  function openTimerResource(encodedUrl, encodedTitle) {
-    var url = '', title = '';
-    try { url = decodeURIComponent(encodedUrl || ''); title = decodeURIComponent(encodedTitle || 'المصدر'); }
-    catch (e) { return toast('تعذر قراءة رابط المصدر', 'bad'); }
+  function openTimerResource(urlValue, titleValue) {
+    var url = String(urlValue || '').trim();
+    var title = String(titleValue || 'المصدر');
     var safeOriginalUrl = safeHttpUrl(url);
     if (!safeOriginalUrl) return toast('رابط المصدر غير صالح', 'bad');
     var mediaUrl = url;

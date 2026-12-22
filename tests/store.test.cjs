@@ -410,3 +410,108 @@ test('weekly and 28-day monthly reviews follow the saved plan day and remain jou
   assert.equal(store.hasReviewForDate(day28), true);
   assert.equal(store.getJournal('مراجعة شهرية', 'وعي ذاتي').some(item => item.date === day28 && item.period_day === 28), true);
 });
+
+
+test('restoring a project does not undo an independently archived project task', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع مع مهمة مؤرشفة مستقلاً' });
+  const archivedFirst = store.addProjectTask(project.id, { title: 'مهمة أرشفت منفردة', days: '0,1,2,3,4,5,6' });
+  const restoredWithProject = store.addProjectTask(project.id, { title: 'مهمة أرشفت مع المشروع', days: '0,1,2,3,4,5,6' });
+
+  store.archiveProjectTask(archivedFirst.id);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  store.archiveProject(project.id);
+  const before = JSON.parse(store.exportData());
+  const projectArchiveStamp = before.projects.find(item => item.id === project.id).archived_at;
+  assert.notEqual(before.project_tasks.find(item => item.id === archivedFirst.id).archived_at, projectArchiveStamp);
+
+  store.restoreArchived('مشروع', project.id);
+  const after = JSON.parse(store.exportData());
+  assert.ok(after.project_tasks.find(item => item.id === archivedFirst.id).archived_at);
+  assert.equal(after.project_tasks.find(item => item.id === restoredWithProject.id).archived_at, null);
+});
+
+test('reordering study tasks preserves completion on the matching task, not its old row index', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع الدراسة' });
+  const subject = store.addStudySubject(project.id, {
+    name: 'الفيزياء',
+    tasks: 'الرياضيات\nالفيزياء'
+  });
+  const initial = store.getProjects().find(item => item.id === project.id).study[0].tasks;
+  const physics = initial.find(item => item.title === 'الفيزياء');
+  const mathematics = initial.find(item => item.title === 'الرياضيات');
+  store.toggleStudyTask(project.id, subject.id, physics.id);
+  store.updateStudySubject(project.id, subject.id, { tasks: 'الفيزياء\nالرياضيات' });
+
+  const reordered = store.getProjects().find(item => item.id === project.id).study[0].tasks;
+  assert.equal(reordered.find(item => item.title === 'الفيزياء').id, physics.id);
+  assert.equal(reordered.find(item => item.title === 'الفيزياء').done, true);
+  assert.equal(reordered.find(item => item.title === 'الرياضيات').id, mathematics.id);
+  assert.equal(reordered.find(item => item.title === 'الرياضيات').done, false);
+});
+
+test('focus and break sessions preserve exact seconds and are reported separately', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع وقت دقيق' });
+  store.addSession({
+    mode: 'countdown', actual_seconds: 95, planned_seconds: 600,
+    project_id: project.id, completed: 0
+  });
+  store.addSession({
+    mode: 'short', actual_seconds: 300, planned_seconds: 300,
+    project_id: project.id, completed: 1
+  });
+
+  const sessions = store.getSessions(10);
+  const focus = sessions.find(item => item.mode === 'countdown');
+  assert.equal(focus.actual_seconds, 95);
+  assert.equal(focus.planned_seconds, 600);
+  assert.equal(focus.minutes, 95 / 60);
+
+  const stats = store.stats();
+  assert.equal(stats.today.minutes, 1.6);
+  assert.equal(stats.today.break_minutes, 5);
+  assert.equal(stats.today.sessions, 2);
+  assert.equal(stats.today.break_sessions, 1);
+  assert.equal(stats.byProject.find(item => item.id === project.id).minutes, 1.6);
+});
+
+test('barrier selection skips hosts with no task allowed today and uses the next eligible host', async () => {
+  const store = await freshStore();
+  const today = store.todayStr();
+  const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
+  const otherDay = (weekday + 1) % 7;
+  store.setSettings({
+    rest_day: 99,
+    barrier_cycle: 3,
+    cycle_start: store.addDays(today, -2),
+    barrier_limit: 5
+  });
+  const first = store.addBarrierHost({ title: 'حاجز لا يسمح اليوم' });
+  const second = store.addBarrierHost({ title: 'حاجز يسمح اليوم' });
+  store.addBarrierTask(first.id, { title: 'مهمة يوم آخر', days: String(otherDay) });
+  store.addBarrierTask(second.id, { title: 'المهمة المسموحة', days: String(weekday) });
+
+  const barrier = store.daily().tasks.find(item => item.source === 'barrier');
+  assert.ok(barrier);
+  assert.equal(barrier.host_id, second.id);
+  assert.match(barrier.title, /المهمة المسموحة/);
+  assert.doesNotMatch(barrier.title, /مهمة يوم آخر/);
+});
+
+test('barrier does not generate an empty challenge when no barrier task is allowed today', async () => {
+  const store = await freshStore();
+  const today = store.todayStr();
+  const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
+  const otherDay = (weekday + 1) % 7;
+  store.setSettings({
+    rest_day: 99,
+    barrier_cycle: 3,
+    cycle_start: store.addDays(today, -2),
+    barrier_limit: 5
+  });
+  const host = store.addBarrierHost({ title: 'حاجز غير متاح اليوم' });
+  store.addBarrierTask(host.id, { title: 'مهمة مؤجلة ليوم آخر', days: String(otherDay) });
+  assert.equal(store.daily().tasks.some(item => item.source === 'barrier'), false);
+});

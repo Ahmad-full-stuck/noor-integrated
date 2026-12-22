@@ -449,13 +449,16 @@
 
     html += '<div class="card"><div class="card-head"><span class="card-title">الأهداف</span><span class="count">' + goals.length + '</span></div><div class="card-body">';
     html += goals.length ? goals.map(function (g) {
-      return '<div class="list-row"><div class="main"><strong>' + esc(g.title) + '</strong>' +
+      return '<div class="list-row goal-summary-row"><div class="main"><strong>' + esc(g.title) + '</strong>' +
         '<div class="muted">' + (g.value_name ? 'قيمة: ' + esc(g.value_name) + ' — ' : '') +
         (g.why ? 'لماذا: ' + esc(g.why) + ' — ' : '') +
-        (g.measure ? 'معيار: ' + esc(g.measure) : '') + '</div></div>' +
+        (g.measure ? 'معايير: ' + nl2br(g.measure) + ' — ' : '') +
+        'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي') +
+        (g.last_score == null ? '' : ' · آخر تقييم: ' + esc(g.last_score) + '%') + '</div></div>' +
         '<span class="chip chip-proj">' + esc(g.projects || 0) + ' مشروع</span>' +
-        '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openGoal(' + jsString(g.id) + ')">✎</button>' +
-        '<button class="icon-btn danger" onclick="NoorApp.archiveGoal(' + jsString(g.id) + ')">✕</button></div></div>';
+        '<div class="mini-actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(g.id) + ')">تقييم</button>' +
+        '<button class="icon-btn" aria-label="تعديل الهدف" onclick="NoorApp.openGoal(' + jsString(g.id) + ')">✎</button>' +
+        '<button class="icon-btn danger" aria-label="أرشفة الهدف" onclick="NoorApp.archiveGoal(' + jsString(g.id) + ')">✕</button></div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد أهداف بعد</strong><p>اربط كل هدف بقيمة وحدد معيار إنجازه.</p></div>';
     html += '</div></div>';
 
@@ -506,27 +509,232 @@
   }
   function goalTimeline(goals) {
     if (!goals.length) {
-      return '<div class="card"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><p class="muted">أضف هدفاً وحدد تاريخ بدايته ونهايته ليظهر هنا.</p></div></div>';
+      return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><div class="empty-box"><strong>ابدأ بتوزيع أهدافك</strong><p>يمكنك تحديد مدة يوزعها نور تلقائياً، أو اختيار فترة زمنية بنفسك.</p></div></div></div>';
     }
-    var starts = goals.map(function (g) { return g.start_date || S.todayStr(); }).sort();
-    var ends = goals.map(function (g) { return g.end_date || S.addDays(g.start_date || S.todayStr(), 6); }).sort();
+    var ordered = goals.slice().sort(function (a, b) {
+      return Number(a.sort || 0) - Number(b.sort || 0) || String(a.start_date).localeCompare(String(b.start_date));
+    });
+    var starts = ordered.map(function (g) { return g.start_date || S.todayStr(); }).sort();
+    var ends = ordered.map(function (g) { return g.end_date || S.addDays(g.start_date || S.todayStr(), 6); }).sort();
     var minDate = starts[0], maxDate = ends[ends.length - 1];
     var startMs = new Date(minDate + 'T00:00:00Z').getTime();
-    var totalDays = Math.max(1, Math.round((new Date(maxDate + 'T00:00:00Z').getTime() - startMs) / 86400000) + 1);
-    var lanes = goals.map(function (g) {
+    var endMs = new Date(maxDate + 'T00:00:00Z').getTime();
+    var totalDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+    var stepMonths = totalDays <= 120 ? 1 : (totalDays <= 730 ? 3 : 12);
+    var cursor = new Date(startMs);
+    cursor.setUTCDate(1);
+    if (stepMonths === 12) cursor.setUTCMonth(0);
+    else if (stepMonths === 3) cursor.setUTCMonth(Math.floor(cursor.getUTCMonth() / 3) * 3);
+    while (cursor.getTime() < startMs) cursor.setUTCMonth(cursor.getUTCMonth() + stepMonths);
+    var ticks = [];
+    for (var guard = 0; cursor.getTime() <= endMs && guard < 100; guard++) {
+      var tickMs = cursor.getTime();
+      var tickDate = cursor.getUTCFullYear() + '-' + String(cursor.getUTCMonth() + 1).padStart(2, '0') + '-01';
+      var label = stepMonths === 12
+        ? String(cursor.getUTCFullYear())
+        : (S.MONTHS ? S.MONTHS[cursor.getUTCMonth()] : String(cursor.getUTCMonth() + 1)) + ' ' + cursor.getUTCFullYear();
+      var position = (tickMs - startMs) / Math.max(1, endMs - startMs) * 100;
+      if (position > 1 && position < 99) {
+        ticks.push('<span class="goal-time-tick" style="left:' + position.toFixed(2) + '%">' + esc(label) + '</span>');
+      }
+      cursor.setUTCMonth(cursor.getUTCMonth() + stepMonths);
+    }
+    var today = S.todayStr();
+    var todayMs = new Date(today + 'T00:00:00Z').getTime();
+    var todayLeft = (todayMs - startMs) / 86400000 / totalDays * 100;
+    var todayMarker = todayLeft >= 0 && todayLeft <= 100
+      ? '<i class="goal-today-marker" style="left:' + todayLeft.toFixed(3) + '%" aria-hidden="true"></i>' : '';
+    var lanes = ordered.map(function (g) {
       var from = g.start_date || S.todayStr();
       var to = g.end_date || S.addDays(from, 6);
       var offset = Math.max(0, Math.round((new Date(from + 'T00:00:00Z').getTime() - startMs) / 86400000));
       var length = Math.max(1, Math.round((new Date(to + 'T00:00:00Z').getTime() - new Date(from + 'T00:00:00Z').getTime()) / 86400000) + 1);
-      var left = Math.min(99, offset / totalDays * 100);
-      var width = Math.max(1, Math.min(100 - left, length / totalDays * 100));
-      return '<div class="goal-time-row"><div class="goal-time-label"><strong>' + esc(g.title) + '</strong><span>' + esc(from) + ' — ' + esc(to) + '</span></div>' +
-        '<div class="goal-time-track" dir="ltr"><span title="' + esc(from + ' — ' + to) + '" style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%"></span></div></div>';
+      var left = Math.max(0, Math.min(100, offset / totalDays * 100));
+      var width = Math.max(0.6, Math.min(100 - left, length / totalDays * 100));
+      var mode = g.schedule_mode === 'duration' ? 'تلقائي' : 'يدوي';
+      var title = g.title + ' — ' + from + ' إلى ' + to + '، ' + length + ' يوم';
+      return '<div class="goal-time-row" data-goal-id="' + esc(g.id) + '">' +
+        '<div class="goal-time-label" draggable="true" tabindex="0" role="group" data-goal-order-handle aria-label="ترتيب الهدف ' + esc(g.title) + '، استخدم Alt مع السهمين للأعلى والأسفل">' +
+          '<span class="goal-order-grip" aria-hidden="true">⠿</span>' +
+          '<span class="goal-time-name"><strong>' + esc(g.title) + '</strong><small>' + esc(from) + ' — ' + esc(to) + ' · ' + length + ' يوم · ' + mode + '</small></span>' +
+          '<span class="goal-order-actions"><button type="button" data-goal-move="up" aria-label="تحريك ' + esc(g.title) + ' للأعلى" title="للأعلى">↑</button><button type="button" data-goal-move="down" aria-label="تحريك ' + esc(g.title) + ' للأسفل" title="للأسفل">↓</button></span>' +
+        '</div>' +
+        '<div class="goal-time-track" data-total-days="' + totalDays + '" dir="ltr">' + todayMarker +
+          '<button type="button" class="goal-time-bar" data-goal-id="' + esc(g.id) + '" data-start-date="' + esc(from) + '" data-duration-days="' + length + '"' +
+            ' style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%"' +
+            ' role="slider" aria-label="تحريك مدة الهدف ' + esc(g.title) + '"' +
+            ' aria-valuemin="0" aria-valuemax="' + Math.max(1, totalDays - length) + '" aria-valuenow="' + Math.max(0, offset) + '"' +
+            ' aria-valuetext="' + esc(from + ' إلى ' + to) + '" aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight"' +
+            ' title="اسحب يميناً أو يساراً لتحريك المدة، أو استخدم الأسهم للتعديل">' +
+            '<span>' + esc(g.title) + '</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
     }).join('');
-    return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span><span class="count">مدد فعلية بالتواريخ — يشمل السنوات المختلفة</span></div>' +
-      '<div class="card-body"><div class="goal-time-axis"><span>' + esc(minDate) + '</span><span>' + esc(maxDate) + '</span></div>' + lanes + '</div></div>';
+    var automaticCount = ordered.filter(function (g) { return g.schedule_mode === 'duration'; }).length;
+    return '<div class="card goal-timeline"><div class="card-head"><div><span class="card-title">التوزيع الزمني للأهداف</span><span class="goal-timeline-sub">رتّب الأهداف بالسحب، وحرّك الشريط لتغيير موعده مع الحفاظ على مدته.</span></div>' +
+      '<div class="goal-timeline-actions">' +
+        (automaticCount ? '<button class="btn btn-sm btn-ghost" type="button" data-auto-schedule-goals>إعادة توزيع الأهداف التلقائية</button>' : '') +
+        '<span class="count">المدة: ' + totalDays + ' يوم</span>' +
+      '</div></div>' +
+      '<div class="card-body"><div class="goal-time-scroll" tabindex="0" role="region" aria-label="الخط الزمني لتوزيع الأهداف"><div class="goal-time-canvas">' +
+        '<div class="goal-time-axis"><span>' + esc(minDate) + '</span>' + ticks.join('') + '<span>' + esc(maxDate) + '</span></div>' +
+        lanes +
+      '</div></div><p class="goal-timeline-help">الهدف التلقائي يبدأ من بداية الخطة ويأتي بعد الهدف التلقائي السابق حسب ترتيب القائمة. الأهداف اليدوية تبقى في تواريخها المحددة. على الهاتف مرر من محور التاريخ أو المساحة الفارغة أفقياً، واسحب الشريط نفسه لتحريك الهدف.</p></div></div>';
   }
-  function bindGoalDnD() { /* أصبح التوزيع بتحرير نطاق التاريخ، لا بشبكة 12 أسبوعاً ثابتة. */ }
+  function bindGoalDnD() {
+    var timeline = document.querySelector('.goal-timeline');
+    if (!timeline) return;
+    var draggingId = null;
+    function moveGoalToIndex(id, nextIndex) {
+      var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+      var from = ids.indexOf(String(id));
+      if (from < 0) return;
+      var target = Math.max(0, Math.min(ids.length - 1, Number(nextIndex)));
+      if (target === from) return;
+      ids.splice(from, 1);
+      ids.splice(target, 0, String(id));
+      tryFn(function () {
+        S.reorderGoals(ids);
+        renderVision();
+        toast('تم تحديث ترتيب الأهداف');
+      });
+    }
+    var orderHandles = timeline.querySelectorAll('[data-goal-order-handle]');
+    Array.prototype.forEach.call(orderHandles, function (handle) {
+      handle.addEventListener('keydown', function (event) {
+        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+        event.preventDefault();
+        var row = handle.closest('.goal-time-row');
+        if (!row) return;
+        var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+        var index = ids.indexOf(row.dataset.goalId);
+        moveGoalToIndex(row.dataset.goalId, index + (event.key === 'ArrowUp' ? -1 : 1));
+      });
+      handle.querySelectorAll('[data-goal-move]').forEach(function (button) {
+        button.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          var row = handle.closest('.goal-time-row');
+          if (!row) return;
+          var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+          var index = ids.indexOf(row.dataset.goalId);
+          moveGoalToIndex(row.dataset.goalId, index + (button.dataset.goalMove === 'up' ? -1 : 1));
+        });
+      });
+      handle.addEventListener('dragstart', function (event) {
+        if (event.target && event.target.closest && event.target.closest('button')) { event.preventDefault(); return; }
+        var row = handle.closest('.goal-time-row');
+        draggingId = row ? row.dataset.goalId : null;
+        if (!draggingId) return;
+        handle.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', draggingId);
+        }
+      });
+      handle.addEventListener('dragend', function () {
+        draggingId = null;
+        handle.classList.remove('is-dragging');
+        timeline.querySelectorAll('.goal-time-row').forEach(function (row) { row.classList.remove('drop-target'); });
+      });
+    });
+    timeline.querySelectorAll('.goal-time-row').forEach(function (row) {
+      row.addEventListener('dragover', function (event) {
+        if (!draggingId || row.dataset.goalId === draggingId) return;
+        event.preventDefault();
+        row.classList.add('drop-target');
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      });
+      row.addEventListener('dragleave', function () { row.classList.remove('drop-target'); });
+      row.addEventListener('drop', function (event) {
+        if (!draggingId || row.dataset.goalId === draggingId) return;
+        event.preventDefault();
+        var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+        var from = ids.indexOf(draggingId), to = ids.indexOf(row.dataset.goalId);
+        if (from < 0 || to < 0) return;
+        ids.splice(from, 1);
+        ids.splice(to, 0, draggingId);
+        tryFn(function () {
+          S.reorderGoals(ids);
+          renderVision();
+          toast('تم تحديث ترتيب الأهداف والتوزيع التلقائي');
+        });
+      });
+    });
+    var autoButton = timeline.querySelector('[data-auto-schedule-goals]');
+    if (autoButton) autoButton.addEventListener('click', function () {
+      confirmBox('إعادة توزيع الأهداف التلقائية',
+        'سيعيد نور ترتيب الأهداف المحددة بالمدة بدءاً من بداية الخطة، وفق ترتيبها الحالي. لن تتغير الأهداف ذات المدى اليدوي.',
+        function () {
+          tryFn(function () { S.autoScheduleGoals(); renderVision(); toast('تمت إعادة التوزيع'); });
+        });
+    });
+    timeline.querySelectorAll('.goal-time-bar').forEach(function (bar) {
+      var pointer = null;
+      bar.addEventListener('pointerdown', function (event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        var track = bar.parentElement;
+        pointer = {
+          id: event.pointerId,
+          startX: event.clientX,
+          width: Math.max(1, track.getBoundingClientRect().width),
+          totalDays: Math.max(1, Number(track.dataset.totalDays) || 1),
+          delta: 0,
+          moved: false
+        };
+        try { bar.setPointerCapture(event.pointerId); } catch (_) {}
+        bar.classList.add('is-moving');
+        event.preventDefault();
+      });
+      bar.addEventListener('pointermove', function (event) {
+        if (!pointer || (pointer.id !== undefined && event.pointerId !== pointer.id)) return;
+        pointer.delta = event.clientX - pointer.startX;
+        if (Math.abs(pointer.delta) > 3) pointer.moved = true;
+        if (pointer.moved) bar.style.transform = 'translateX(' + pointer.delta + 'px)';
+      });
+      function finishMove(event, cancelled) {
+        if (!pointer || (event && pointer.id !== undefined && event.pointerId !== pointer.id)) return;
+        var drag = pointer;
+        pointer = null;
+        bar.style.transform = '';
+        bar.classList.remove('is-moving');
+        if (cancelled || !drag.moved) return;
+        var dayShift = Math.round(drag.delta / drag.width * drag.totalDays);
+        if (!dayShift) return;
+        var id = bar.dataset.goalId;
+        var start = S.addDays(bar.dataset.startDate, dayShift);
+        var duration = Math.max(1, Number(bar.dataset.durationDays) || 1);
+        var end = S.addDays(start, duration - 1);
+        tryFn(function () {
+          S.updateGoal(id, { schedule_mode: 'range', start_date: start, end_date: end, duration_days: duration });
+          renderVision();
+          toast('تم تحريك الهدف مع الحفاظ على مدته');
+        });
+      }
+      bar.addEventListener('pointerup', function (event) { finishMove(event, false); });
+      bar.addEventListener('pointercancel', function (event) { finishMove(event, true); });
+      bar.addEventListener('lostpointercapture', function (event) { if (pointer) finishMove(event, false); });
+      bar.addEventListener('keydown', function (event) {
+        var shift = event.shiftKey ? 7 : 1;
+        var days = event.key === 'ArrowRight' ? shift : (event.key === 'ArrowLeft' ? -shift : 0);
+        if (!days) return;
+        event.preventDefault();
+        var start = S.addDays(bar.dataset.startDate, days);
+        var duration = Math.max(1, Number(bar.dataset.durationDays) || 1);
+        tryFn(function () {
+          S.updateGoal(bar.dataset.goalId, {
+            schedule_mode: 'range',
+            start_date: start,
+            end_date: S.addDays(start, duration - 1),
+            duration_days: duration
+          });
+          renderVision();
+          toast('تم تعديل موعد الهدف');
+        });
+      });
+    });
+  }
     function daysLabel(days) {
     var arr = String(days || '').split(',').map(Number).filter(function (x) { return x >= 0 && x <= 6; });
     return arr.length ? arr.map(function (x) { return S.WEEKDAYS[x]; }).join('، ') : 'كل يوم';
@@ -567,33 +775,83 @@
   }
   function archiveValue(id) { confirmBox('أرشفة القيمة', 'ستُنقل القيمة إلى الأرشيف.', function () { tryFn(function () { S.archiveValue(id); renderVision(); }); }); }
 
+  function goalAutoStartPreview(goalId) {
+    var goals = S.getGoals().filter(function (goal) {
+      return goal.schedule_mode === 'duration';
+    }).sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0); });
+    var cursor = S.getSettings().plan_start || S.todayStr();
+    for (var i = 0; i < goals.length; i++) {
+      if (goalId && String(goals[i].id) === String(goalId)) return cursor;
+      cursor = S.addDays(cursor, Math.max(1, Number(goals[i].duration_days) || 1));
+    }
+    return cursor;
+  }
+  function syncGoalScheduleForm(excludeId) {
+    var mode = $('#g-schedule-mode'), durationFields = $('#g-duration-fields'), rangeFields = $('#g-range-fields');
+    var hint = $('#g-schedule-hint');
+    if (!mode || !durationFields || !rangeFields) return;
+    var automatic = mode.value === 'duration';
+    durationFields.hidden = !automatic;
+    rangeFields.hidden = automatic;
+    if (hint) hint.textContent = automatic
+      ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة، وفق ترتيبها، ومن بداية خطة نور.'
+      : 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ نور على هذه الفترة كما اخترتها.';
+    var preview = $('#g-auto-start-preview');
+    if (preview) preview.textContent = goalAutoStartPreview(excludeId);
+  }
   function openGoal(id) {
     var g = id ? S.getGoals().find(function (x) { return String(x.id) === String(id); }) : null;
     var values = S.getValues();
+    var scheduleMode = g ? (g.schedule_mode || 'range') : 'duration';
     var start = g ? g.start_date : S.todayStr();
     var end = g ? g.end_date : S.addDays(start, 6);
+    var duration = g ? g.duration_days : 7;
     openModal(g ? 'تعديل الهدف' : 'هدف جديد',
-      '<div class="field"><label>العنوان</label><input class="input" id="g-title" value="' + esc(g ? g.title : '') + '"></div>' +
-      '<div class="field"><label>القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
+      '<div class="field"><label for="g-title">العنوان</label><input class="input" id="g-title" value="' + esc(g ? g.title : '') + '"></div>' +
+      '<div class="field"><label for="g-value">القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
         values.map(function (v) { return '<option value="' + esc(v.id) + '"' + (g && g.value_id === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
-      '<div class="field"><label>معيار قياس الإنجاز</label><textarea class="input" id="g-measure" rows="2">' + esc(g ? g.measure : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>تاريخ البداية</label><input class="input" type="date" id="g-start" value="' + esc(start) + '"></div>' +
-      '<div class="field"><label>تاريخ النهاية</label><input class="input" type="date" id="g-end" value="' + esc(end) + '"></div></div>' +
-      '<p class="muted">يمكن أن يمتد الهدف لأي مدة، بما فيها عدة سنوات. يحدد النطاق الزمني مكانه ومدته في الجدول.</p>' +
+      '<div class="field"><label for="g-why">لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
+      '<div class="field"><label for="g-measure">معايير قياس الإنجاز أو الاختبار النهائي</label><textarea class="input" id="g-measure" rows="3" placeholder="اكتب كل معيار في سطر مستقل، أو صف الاختبار الذي ستقيس به تقدمك عند نهاية المدة.">' + esc(g ? g.measure : '') + '</textarea><p class="muted">تُستخدم هذه المعايير لتقدير مقدار ما حققته من الهدف، وليس لمجرد تحديد إن كان مكتملاً أم لا.</p></div>' +
+      '<div class="field"><label for="g-schedule-mode">طريقة توزيع الهدف</label><select class="input" id="g-schedule-mode">' +
+        '<option value="duration"' + (scheduleMode === 'duration' ? ' selected' : '') + '>تحديد مدة — يوزعها نور تلقائياً</option>' +
+        '<option value="range"' + (scheduleMode === 'range' ? ' selected' : '') + '>تحديد المدى الزمني بنفسي</option>' +
+      '</select><p class="muted" id="g-schedule-hint"></p></div>' +
+      '<div id="g-duration-fields"><div class="field"><label for="g-duration">مدة الهدف بالأيام</label><input class="input" type="number" min="1" max="36525" step="1" id="g-duration" value="' + esc(duration) + '"></div>' +
+        '<div class="field-static goal-auto-preview">موعد البداية التلقائي المتوقع: <strong id="g-auto-start-preview"></strong></div></div>' +
+      '<div id="g-range-fields"><div class="grid grid-2"><div class="field"><label for="g-start">تاريخ البداية</label><input class="input" type="date" id="g-start" value="' + esc(start) + '"></div>' +
+        '<div class="field"><label for="g-end">تاريخ النهاية</label><input class="input" type="date" id="g-end" value="' + esc(end) + '"></div></div></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoal(' + (g ? jsString(g.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
+    $('#g-schedule-mode').addEventListener('change', function () { syncGoalScheduleForm(id); });
+    syncGoalScheduleForm(id);
   }
   function saveGoal(id) {
-    var title = $('#g-title').value.trim(), start = $('#g-start').value, end = $('#g-end').value;
+    var title = $('#g-title').value.trim();
+    var scheduleMode = $('#g-schedule-mode').value;
     if (!title) return toast('اكتب عنوان الهدف', 'bad');
-    if (!start || !end || end < start) return toast('تحقق من تاريخ البداية والنهاية', 'bad');
-    var days = Math.max(1, Math.round((new Date(end + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / 86400000) + 1);
     var b = {
-      title: title, value_id: $('#g-value').value || null, why: $('#g-why').value.trim(),
-      measure: $('#g-measure').value.trim(), start_date: start, end_date: end, duration_days: days
+      title: title,
+      value_id: $('#g-value').value || null,
+      why: $('#g-why').value.trim(),
+      measure: $('#g-measure').value.trim(),
+      schedule_mode: scheduleMode
     };
-    tryFn(function () { if (id) S.updateGoal(id, b); else S.addGoal(b); closeModal(); renderVision(); });
+    if (scheduleMode === 'duration') {
+      var duration = Number($('#g-duration').value);
+      if (!Number.isInteger(duration) || duration < 1 || duration > 36525) return toast('اجعل مدة الهدف بين يوم واحد و100 سنة', 'bad');
+      b.duration_days = duration;
+    } else {
+      var start = $('#g-start').value, end = $('#g-end').value;
+      if (!start || !end || end < start) return toast('تحقق من تاريخ البداية والنهاية', 'bad');
+      b.start_date = start;
+      b.end_date = end;
+      b.duration_days = Math.round((new Date(end + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / 86400000) + 1;
+    }
+    tryFn(function () {
+      if (id) S.updateGoal(id, b); else S.addGoal(b);
+      closeModal();
+      renderVision();
+    });
   }
     function archiveGoal(id) { confirmBox('أرشفة الهدف', 'ستُنقل كل بيانات الهدف إلى الأرشيف.', function () { tryFn(function () { S.archiveGoal(id); renderVision(); }); }); }
 
@@ -702,20 +960,47 @@
     });
   }
 
-  function openGoalEval() {
+  function goalEvaluationContext(goalId, goals) {
+    var goal = goals.find(function (item) { return String(item.id) === String(goalId); });
+    var context = $('#e-goal-context');
+    if (!context) return goal || null;
+    if (!goal) {
+      context.innerHTML = '<p class="muted">اختر هدفاً لعرض معاييره.</p>';
+      return null;
+    }
+    context.innerHTML = '<strong>معايير الهدف</strong>' +
+      '<div>' + (goal.measure ? nl2br(goal.measure) : '<span class="muted">لم تُحدد معايير بعد. يمكنك إضافتها من تعديل الهدف.</span>') + '</div>' +
+      '<small>الفترة المحددة: ' + esc(goal.start_date) + ' — ' + esc(goal.end_date) + ' · ' + esc(goal.duration_days) + ' يوم</small>';
+    return goal;
+  }
+  function openGoalEval(goalId) {
     var goals = S.getGoals();
     if (!goals.length) return toast('أضف هدفًا أولًا', 'bad');
-    openModal('تقييم هدف',
-      '<div class="field"><label>الهدف</label><select class="input" id="e-goal">' +
-        goals.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.title) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="grid grid-2"><div class="field"><label>النسبة المحققة (%)</label><input class="input" type="number" min="0" max="100" id="e-score" value="50"></div>' +
-      '<div class="field"><label>التاريخ</label><input class="input" type="date" id="e-date" value="' + S.todayStr() + '"></div></div>' +
-      '<div class="field"><label>ملاحظات التقييم</label><textarea class="input" id="e-notes" rows="3" placeholder="ما الذي تحقق فعليًا؟ وما الفرق عن التقييم السابق؟"></textarea></div>' +
-      '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoalEval()">حفظ</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
+    var selected = goals.find(function (goal) { return String(goal.id) === String(goalId || ''); }) || goals[0];
+    openModal('تقييم مدى تحقيق الهدف',
+      '<div class="field"><label for="e-goal">الهدف</label><select class="input" id="e-goal">' +
+        goals.map(function (g) { return '<option value="' + esc(g.id) + '"' + (String(g.id) === String(selected.id) ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="goal-eval-context" id="e-goal-context" aria-live="polite"></div>' +
+      '<div class="grid grid-2"><div class="field"><label for="e-score">نسبة ما تحقق (%)</label><input class="input" type="number" min="0" max="100" step="1" id="e-score" value="" placeholder="0 إلى 100" required></div>' +
+      '<div class="field"><label for="e-date">تاريخ التقييم</label><input class="input" type="date" id="e-date" value="' + esc(selected.end_date || S.todayStr()) + '" required></div></div>' +
+      '<p class="muted">استخدم معايير الهدف والاختبار النهائي لتقدير درجة ما تحقق، لا لتحديد نجاحه أو فشله فقط.</p>' +
+      '<div class="field"><label for="e-notes">ملاحظات التقييم</label><textarea class="input" id="e-notes" rows="3" placeholder="ما الذي تحقق فعلياً؟ وما الذي بقي؟"></textarea></div>' +
+      '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoalEval()">حفظ التقييم</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
+    goalEvaluationContext(selected.id, goals);
+    $('#e-goal').addEventListener('change', function () {
+      var goal = goalEvaluationContext(this.value, goals);
+      if (goal) $('#e-date').value = goal.end_date || S.todayStr();
+    });
   }
   function saveGoalEval() {
+    var scoreText = $('#e-score').value.trim();
+    var date = $('#e-date').value;
+    if (scoreText === '' || !Number.isFinite(Number(scoreText)) || Number(scoreText) < 0 || Number(scoreText) > 100) {
+      return toast('أدخل نسبة صحيحة بين 0 و100', 'bad');
+    }
+    if (!date) return toast('حدد تاريخ التقييم', 'bad');
     tryFn(function () {
-      S.addGoalEval({ goal_id: $('#e-goal').value, score: $('#e-score').value, date: $('#e-date').value, notes: $('#e-notes').value.trim() });
+      S.addGoalEval({ goal_id: $('#e-goal').value, score: Number(scoreText), date: date, notes: $('#e-notes').value.trim() });
       closeModal();
       if (state.page === 'stats') renderStats(); else renderVision();
       toast('تم حفظ التقييم');
@@ -1640,7 +1925,8 @@
         </div>
       </div>
 
-      <div class="card">\n        ${cardHead('🎯', 'إحصائيات الأهداف', 'مدد الأهداف وتقييماتها وتغيرها', '')}
+      <div class="card">
+        ${cardHead('🎯', 'إحصائيات الأهداف', 'مدد الأهداف وتقييماتها وتغيرها', '')}
         <div class="card-body">
           <table>
             <tr><th>الهدف</th><th>المدة</th><th>التقييمات</th><th>التغير</th></tr>

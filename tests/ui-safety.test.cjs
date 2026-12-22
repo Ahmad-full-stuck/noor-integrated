@@ -94,3 +94,103 @@ test('imported IDs in option values and project cover URLs are escaped or valida
   assert.match(appSource, /<option value="' \+ esc\(v\.id\) \+ '/);
   assert.match(appSource, /safeHttpUrl\(p\.cover\)/);
 });
+
+test('goal timeline exposes automatic and manual scheduling without discarding saved dates', () => {
+  assert.ok(appSource.includes('value="duration"'));
+  assert.ok(appSource.includes('value="range"'));
+  assert.ok(appSource.includes('schedule_mode: scheduleMode'));
+  assert.ok(appSource.includes('g.measure'));
+  assert.ok(appSource.includes('g.duration_days'));
+  assert.ok(appSource.includes('معايير قياس الإنجاز أو الاختبار النهائي'));
+  assert.ok(appSource.includes("function goalAutoStartPreview(goalId)"));
+});
+
+test('goal timeline supports pointer movement, keyboard dates and accessible ordering controls', () => {
+  assert.ok(appSource.includes('data-goal-order-handle'));
+  assert.ok(appSource.includes('data-goal-move="up"'));
+  assert.ok(appSource.includes('data-goal-move="down"'));
+  assert.ok(appSource.includes("event.altKey"));
+  assert.ok(appSource.includes("event.key === 'ArrowRight'"));
+  assert.ok(appSource.includes("event.key === 'ArrowLeft'"));
+  assert.ok(appSource.includes("bar.addEventListener('pointerdown'"));
+  assert.ok(appSource.includes("bar.addEventListener('pointerup'"));
+  assert.ok(appSource.includes('tabindex="0" role="region" aria-label="الخط الزمني لتوزيع الأهداف"'));
+  assert.ok(appSource.includes('S.reorderGoals(ids)'));
+});
+
+test('timeline layout uses its own horizontal scroller at narrow widths', () => {
+  const polishSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'polish.css'),
+    'utf8'
+  );
+  assert.match(polishSource, /\.goal-time-scroll\s*\{[^}]*overflow-x:\s*auto/s);
+  assert.match(polishSource, /\.goal-time-canvas\s*\{[^}]*min-width:\s*760px/s);
+  assert.match(polishSource, /\.goal-time-track\s*\{[^}]*touch-action:\s*auto/s);
+  assert.match(polishSource, /\.goal-time-bar\s*\{[^}]*touch-action:\s*none/s);
+  assert.match(polishSource, /\.goal-order-actions button\s*\{[^}]*min-width:\s*36px/s);
+  assert.match(polishSource, /\.goal-time-axis\s*\{[^}]*margin-inline-end:\s*260px/s);
+  const mobileRules = polishSource.slice(polishSource.indexOf('@media (max-width: 640px)'));
+  assert.ok(mobileRules.includes('.goal-time-axis { width: calc(100% - 260px); margin-inline-start: 0; margin-inline-end: 260px; }'));
+});
+
+test('goal planning assets receive fresh cache versions after a behavior change', () => {
+  const indexSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'index.html'),
+    'utf8'
+  );
+  const lockSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'js', 'lock.js'),
+    'utf8'
+  );
+  assert.ok(indexSource.includes('css/polish.css?v=5'));
+  assert.ok(lockSource.includes('js/store.js?v=22'));
+  assert.ok(lockSource.includes('js/app.js?v=22'));
+});
+
+test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
+  assert.ok(appSource.includes('function goalEvaluationContext(goalId, goals)'));
+  assert.ok(appSource.includes('id="e-goal-context" aria-live="polite"'));
+  assert.ok(appSource.includes("selected.end_date || S.todayStr()"));
+  assert.ok(appSource.includes("NoorApp.openGoalEval(' + jsString(g.id) + ')"));
+  assert.ok(appSource.includes('value="" placeholder="0 إلى 100" required'));
+  const polishSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'polish.css'),
+    'utf8'
+  );
+  assert.match(polishSource, /\.goal-eval-context\s*\{[^}]*border-inline-start/s);
+});
+
+test('secondary text and olive interactive surfaces maintain readable contrast', () => {
+  const polishSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'polish.css'),
+    'utf8'
+  );
+  assert.ok(polishSource.includes('--surface: #FBFAF6;'));
+  assert.ok(polishSource.includes('--ink-4: #6D6E65;'));
+  assert.ok(polishSource.includes('--text-muted: #6D6E65;'));
+  assert.ok(polishSource.includes('--accent-hover: #62694F;'));
+
+  function luminance(hex) {
+    const values = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
+    const channels = values.map(value =>
+      value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
+    );
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+  function contrast(a, b) {
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+
+  const surface = '#FBFAF6';
+  assert.ok(contrast('#6D6E65', surface) >= 4.5);
+  assert.ok(contrast('#FBFAF6', '#62694F') >= 4.5);
+  assert.ok(polishSource.includes('.muted {\n  opacity: 1;'));
+  assert.ok(polishSource.includes('.btn-primary {\n  background: var(--accent-hover);'));
+  const barStart = polishSource.indexOf('.goal-time-bar {');
+  const barEnd = polishSource.indexOf('\n}', barStart);
+  assert.ok(barStart >= 0 && barEnd > barStart);
+  assert.ok(polishSource.slice(barStart, barEnd).includes('background: var(--accent-hover);'));
+  assert.ok(polishSource.includes('width: 36px;\n  height: 36px;\n  min-width: 36px;'));
+  assert.ok(polishSource.includes('.goal-order-actions button { width: 40px; height: 40px; min-width: 40px; }'));
+});

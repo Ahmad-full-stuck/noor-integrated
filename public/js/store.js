@@ -48,14 +48,18 @@
     var text = String(value || '');
     if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;
     var parts = text.split('-').map(Number);
-    var date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    var date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(parts[0], parts[1] - 1, parts[2]);
     return date.getUTCFullYear() === parts[0] &&
       date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2];
   }
   var MAX_GOAL_DURATION_DAYS = 36525;
   function checkedGoalDuration(value) {
-    var days = Math.round(num(value, 0));
-    if (!Number.isFinite(days) || days < 1 || days > MAX_GOAL_DURATION_DAYS) {
+    var rawDays = Number(value);
+    if (!Number.isFinite(rawDays) || !Number.isInteger(rawDays)) throw new Error('مدة الهدف يجب أن تكون عدداً صحيحاً من الأيام');
+    var days = rawDays;
+    if (days < 1 || days > MAX_GOAL_DURATION_DAYS) {
       throw new Error('مدة الهدف يجب أن تكون بين يوم واحد و100 سنة');
     }
     return days;

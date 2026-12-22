@@ -11,8 +11,9 @@ const storeSource = fs.readFileSync(
   'utf8'
 );
 
-function createStore(DateCtor = Date) {
+function createStore(DateCtor = Date, initialState = null) {
   const values = new Map();
+  if (initialState) values.set('noor_integrated_v1', JSON.stringify(initialState));
   const fakeWindow = {
     localStorage: {
       getItem(key) { return values.has(key) ? values.get(key) : null; },
@@ -101,6 +102,129 @@ test('repeat-task progress accumulates one eligible-day execution across multipl
   assert.equal(history.length, 3);
   store.daily();
   assert.equal(JSON.parse(store.exportData()).tasks.filter(item => item.source === 'project' && item.src_id === history[0].src_id).length, 3);
+});
+
+test('duration-based goals are automatically placed from plan start and preserve each duration', async () => {
+  const store = await freshStore();
+  const planStart = store.getSettings().plan_start;
+  const first = store.addGoal({
+    title: 'الهدف الأول',
+    schedule_mode: 'duration',
+    duration_days: 365
+  });
+  const second = store.addGoal({
+    title: 'الهدف الثاني',
+    schedule_mode: 'duration',
+    duration_days: 548
+  });
+
+  const goals = store.getGoals();
+  assert.equal(goals.find(goal => goal.id === first.id).start_date, planStart);
+  assert.equal(goals.find(goal => goal.id === first.id).end_date, store.addDays(planStart, 364));
+  assert.equal(goals.find(goal => goal.id === second.id).start_date, store.addDays(planStart, 365));
+  assert.equal(goals.find(goal => goal.id === second.id).end_date, store.addDays(planStart, 912));
+  assert.equal(goals.find(goal => goal.id === second.id).duration_days, 548);
+});
+
+test('reordering goals recalculates only automatic goals and keeps manual ranges unchanged', async () => {
+  const store = await freshStore();
+  const start = store.getSettings().plan_start;
+  const first = store.addGoal({ title: 'آلي قصير', schedule_mode: 'duration', duration_days: 10 });
+  const second = store.addGoal({ title: 'آلي طويل', schedule_mode: 'duration', duration_days: 30 });
+  const manual = store.addGoal({
+    title: 'موعد يدوي',
+    schedule_mode: 'range',
+    start_date: '2032-03-10',
+    end_date: '2032-04-08'
+  });
+
+  store.reorderGoals([second.id, manual.id, first.id]);
+  const goals = store.getGoals();
+  const longGoal = goals.find(goal => goal.id === second.id);
+  const shortGoal = goals.find(goal => goal.id === first.id);
+  const manualGoal = goals.find(goal => goal.id === manual.id);
+
+  assert.equal(longGoal.start_date, start);
+  assert.equal(longGoal.duration_days, 30);
+  assert.equal(shortGoal.start_date, store.addDays(start, 30));
+  assert.equal(shortGoal.duration_days, 10);
+  assert.equal(manualGoal.start_date, '2032-03-10');
+  assert.equal(manualGoal.end_date, '2032-04-08');
+  assert.equal(manualGoal.schedule_mode, 'range');
+});
+
+test('moving a goal on the timeline switches it to a manual range without changing its duration', async () => {
+  const store = await freshStore();
+  const start = store.getSettings().plan_start;
+  const goal = store.addGoal({ title: 'هدف قابل للتحريك', schedule_mode: 'duration', duration_days: 42 });
+  const movedStart = store.addDays(start, 120);
+  const movedEnd = store.addDays(movedStart, 41);
+
+  store.updateGoal(goal.id, {
+    schedule_mode: 'range',
+    start_date: movedStart,
+    end_date: movedEnd,
+    duration_days: 42
+  });
+
+  const moved = store.getGoals().find(item => item.id === goal.id);
+  assert.equal(moved.start_date, movedStart);
+  assert.equal(moved.end_date, movedEnd);
+  assert.equal(moved.duration_days, 42);
+  assert.equal(moved.schedule_mode, 'range');
+});
+
+test('manual goal durations follow the selected date range and reject invalid ranges', async () => {
+  const store = await freshStore();
+  const goal = store.addGoal({
+    title: 'هدف يدوي',
+    schedule_mode: 'range',
+    start_date: '2027-01-01',
+    end_date: '2027-01-31'
+  });
+  assert.equal(store.getGoals().find(item => item.id === goal.id).duration_days, 31);
+  assert.throws(() => store.addGoal({
+    title: 'مدى غير صحيح',
+    schedule_mode: 'range',
+    start_date: '2027-02-01',
+    end_date: '2027-01-31'
+  }), /تاريخ البداية والنهاية/);
+  assert.throws(() => store.addGoal({
+    title: 'تاريخ مستحيل',
+    schedule_mode: 'range',
+    start_date: '2027-02-30',
+    end_date: '2027-03-10'
+  }), /تاريخ البداية والنهاية/);
+  assert.throws(() => store.addGoal({
+    title: 'مدة مفرطة',
+    schedule_mode: 'duration',
+    duration_days: 36526
+  }), /100 سنة/);
+});
+
+test('legacy goals retain their existing dates and migrate to manual timeline mode', async () => {
+  const legacy = {
+    version: 1,
+    settings: { plan_start: '2027-01-01' },
+    tasks: [], projects: [], project_tasks: [], values: [],
+    goals: [{
+      id: 'legacy-goal',
+      title: 'هدف قديم',
+      start_date: '2027-02-01',
+      end_date: '2027-04-01',
+      created_at: '2027-01-01T00:00:00.000Z'
+    }],
+    habits: [], habit_occ: [], barrier_hosts: [], barrier_tasks: [],
+    sessions: [], desires: [], challenges: [], experiences: [], goal_evals: [],
+    rest_tasks: [], snapshots: [], journal: [], library: [], captures: []
+  };
+  const store = createStore(Date, legacy);
+  await store.ready;
+  const goal = store.getGoals().find(item => item.id === 'legacy-goal');
+  assert.equal(goal.start_date, '2027-02-01');
+  assert.equal(goal.end_date, '2027-04-01');
+  assert.equal(goal.duration_days, 60);
+  assert.equal(goal.schedule_mode, 'range');
 });
 
 test('challenge badge is attached to the stable task identifier', async () => {

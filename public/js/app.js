@@ -175,13 +175,16 @@
         }).join('') + '</div></div>';
     }
 
+    var pendingTasks = d.tasks.filter(function (task) { return !task.done; });
+    var completedTasks = d.tasks.filter(function (task) { return !!task.done; });
     html += '<div class="task-list" id="task-list">';
-    if (!d.tasks.length) {
-      html += '<div class="empty-box"><strong>لا توجد مهام اليوم</strong><p>أضف مهمة أو أنشئ مشروعًا بمهام متكررة لتظهر هنا تلقائيًا.</p></div>';
+    if (!pendingTasks.length) {
+      html += '<div class="empty-box"><strong>' + (completedTasks.length ? 'أنهيت مهام اليوم' : 'لا توجد مهام اليوم') + '</strong><p>' +
+        (completedTasks.length ? 'لم يتبق شيء في قائمة التنفيذ. يمكنك مراجعة ما أنجزته أسفل الصفحة.' : 'أضف مهمة أو أنشئ مشروعًا بمهام متكررة لتظهر هنا تلقائيًا.') + '</p></div>';
     } else {
-      d.tasks.forEach(function (t) {
-        html += '<div class="task ' + (t.done ? 'is-done' : '') + '" data-id="' + esc(t.id) + '">' +
-          '<button class="task-check" title="إتمام المهمة" onclick="NoorApp.toggleTask(\'' + esc(t.id) + '\',' + (!t.done) + ')"></button>' +
+      pendingTasks.forEach(function (t) {
+        html += '<div class="task" data-id="' + esc(t.id) + '">' +
+          '<button class="task-check" title="إتمام المهمة" onclick="NoorApp.toggleTask(\'' + esc(t.id) + '\',true)"></button>' +
           '<div class="task-main" onclick="NoorApp.openTask(\'' + esc(t.id) + '\')">' +
             '<div class="task-title">' + esc(t.title) + '</div>' +
             (t.desc ? '<div class="task-desc">' + nl2br(t.desc) + '</div>' : '') +
@@ -201,7 +204,7 @@
             (t.subs && t.subs.length ? renderDailySubtasks(t.id, t.subs, 0) : '') +
             '</div>' +
           '<div class="task-actions">' +
-            (t.need > 1 && !t.done ? '<button class="btn btn-sm" onclick="NoorApp.repeatTask(\'' + esc(t.id) + '\')" title="تسجيل تكرار">مرة</button>' : '') +
+            (t.need > 1 ? '<button class="btn btn-sm" onclick="NoorApp.repeatTask(\'' + esc(t.id) + '\')" title="تسجيل تكرار">مرة</button>' : '') +
             '<button class="icon-btn" onclick="NoorApp.openTask(\'' + esc(t.id) + '\')" title="تعديل">✎</button>' +
             '<button class="icon-btn danger" onclick="NoorApp.archiveTask(\'' + esc(t.id) + '\')" title="أرشفة">✕</button>' +
             '<span class="grip" draggable="true" title="ترتيب"><i></i><i></i><i></i><i></i><i></i><i></i></span>' +
@@ -209,6 +212,17 @@
       });
     }
     html += '</div>';
+    if (completedTasks.length) {
+      html += '<details class="completed-day"><summary><span>منجزات اليوم</span><span class="completed-day__count">' +
+        completedTasks.length + ' منجزة</span></summary><div class="completed-day__list">';
+      completedTasks.forEach(function (task) {
+        html += '<div class="completed-day__row"><span class="completed-day__mark">✓</span>' +
+          '<div class="completed-day__main"><strong>' + esc(task.title) + '</strong>' +
+          (task.project_name ? '<small>' + esc(task.project_name) + '</small>' : '') + '</div>' +
+          '<button class="btn btn-sm btn-ghost" onclick="NoorApp.toggleTask(\'' + esc(task.id) + '\',false)" title="إعادة المهمة إلى قائمة اليوم">تراجع</button></div>';
+      });
+      html += '</div></details>';
+    }
     $('#content').innerHTML = html;
     bindDnD();
   }

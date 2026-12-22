@@ -159,3 +159,39 @@ test('goal assessment shows goal-specific criteria and defaults to the goal end 
   );
   assert.match(polishSource, /\.goal-eval-context\s*\{[^}]*border-inline-start/s);
 });
+
+test('secondary text and olive interactive surfaces maintain readable contrast', () => {
+  const polishSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'polish.css'),
+    'utf8'
+  );
+  const rootBlock = polishSource.match(/:root\\s*\\{([^}]+)\\}/s);
+  assert.ok(rootBlock, 'design tokens must be defined in the polish layer');
+
+  function token(name) {
+    const match = rootBlock[1].match(new RegExp('--' + name + ':\\\\s*(#[0-9a-fA-F]{6})'));
+    assert.ok(match, 'missing color token --' + name);
+    return match[1];
+  }
+  function luminance(hex) {
+    const values = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
+    const channels = values.map(value =>
+      value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
+    );
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+  function contrast(a, b) {
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+
+  const surface = token('surface');
+  assert.ok(contrast(token('ink-4'), surface) >= 4.5);
+  assert.ok(contrast(token('text-muted'), surface) >= 4.5);
+  assert.ok(contrast(token('white'), token('accent-hover')) >= 4.5);
+  assert.match(polishSource, /\\.muted\\s*\\{[^}]*opacity:\\s*1/s);
+  assert.match(polishSource, /\\.btn-primary\\s*\\{[^}]*background:\\s*var\\(--accent-hover\\)/s);
+  assert.match(polishSource, /\\.goal-time-bar\\s*\\{[^}]*background:\\s*var\\(--accent-hover\\)/s);
+  assert.match(polishSource, /\\.goal-order-actions button\\s*\\{[^}]*min-width:\\s*36px/s);
+  assert.match(polishSource, /@media \\(max-width: 640px\\)\\s*\\{[^}]*\\.goal-order-actions button \\{ width: 40px; height: 40px; min-width: 40px; \\}/s);
+});

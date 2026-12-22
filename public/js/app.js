@@ -1930,7 +1930,7 @@
     var pf = l.file || ((/\.pdf($|\?)/i.test(String(l.link || ''))) ? l.link : '');
     if (pf && /\.pdf($|\?)/i.test(pf) && safeHttpUrl(pf)) {
       var psrc = safeHttpUrl(pf + '#page=1&toolbar=0&navpanes=0&scrollbar=0&statusbar=0&view=FitH');
-      return \`<div class="\${cls} lib-cover-pdf"><iframe src="\${psrc}" title="أول صفحة — \${esc(l.title)}" scrolling="no" loading="lazy" sandbox="allow-scripts" referrerpolicy="no-referrer" tabindex="-1" aria-hidden="true"></iframe></div>\`;
+      return `<div class="${cls} lib-cover-pdf"><iframe src="${psrc}" title="أول صفحة — ${esc(l.title)}" scrolling="no" loading="lazy" sandbox="allow-scripts" referrerpolicy="no-referrer" tabindex="-1" aria-hidden="true"></iframe></div>`;
     }
     var sec = libSectionOf(l.kind);
     var idx = LIB_SECTIONS.findIndex(function (s) { return s.key === sec; });

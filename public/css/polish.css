@@ -11,12 +11,12 @@
   --ink: #2D2C27;
   --ink-2: #55564F;
   --ink-3: #6D6E65;
-  --ink-4: #8B8A7F;
+  --ink-4: #6D6E65;
   --ink-5: #AAA79C;
   --ink-6: #C8C2B6;
   --text: #2D2C27;
-  --text-muted: #77766C;
-  --muted: #858377;
+  --text-muted: #6D6E65;
+  --muted: #6D6E65;
   --border: #C9C3B7;
   --border-light: #E1DBCF;
   --bg-card: #FBFAF6;
@@ -273,18 +273,28 @@ textarea:focus-visible, select:focus-visible {
   padding: 9px 15px;
   border: 1px solid var(--accent);
   border-radius: 10px !important;
-  background: var(--accent);
+  background: var(--accent-hover);
   color: #FBFAF6;
   box-shadow: 0 2px 5px rgba(72,76,57,.12);
   font-size: 13px;
   letter-spacing: 0;
   transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
 }
+.btn-primary {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--white);
+}
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   box-shadow: 0 4px 10px rgba(72,76,57,.16);
   transform: translateY(-1px);
+}
+.muted {
+  opacity: 1;
+  color: var(--ink-3);
 }
 .btn:active { transform: translateY(0); }
 .btn-ghost {
@@ -614,7 +624,7 @@ input[type="email"], input[type="password"], textarea, select {
   overflow-wrap: anywhere;
 }
 .goal-time-name small {
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: 10px;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -630,9 +640,9 @@ input[type="email"], input[type="password"], textarea, select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   padding: 0;
   border: 1px solid var(--border-light);
   border-radius: 7px;
@@ -724,7 +734,7 @@ input[type="email"], input[type="password"], textarea, select {
 }
 .goal-timeline-help {
   margin: 14px 0 0;
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: var(--fs-xs);
   line-height: 1.65;
 }
@@ -752,6 +762,7 @@ input[type="email"], input[type="password"], textarea, select {
   overflow-wrap: anywhere;
 }
 @media (max-width: 640px) {
+  .goal-order-actions button { width: 40px; height: 40px; min-width: 40px; }
   .goal-timeline > .card-head { align-items: stretch; }
   .goal-timeline-actions { justify-content: space-between; }
   .goal-timeline-sub { font-size: 11px; }
@@ -784,7 +795,7 @@ input[type="email"], input[type="password"], textarea, select {
 }
 .goal-eval-context > div { white-space: normal; }
 .goal-eval-context > small {
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: var(--fs-xs);
   direction: ltr;
   text-align: right;

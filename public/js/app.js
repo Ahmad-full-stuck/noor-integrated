@@ -36,6 +36,15 @@
       .replace(/</g, '\\u003c');
     return esc(literal);
   }
+  function safeHttpUrl(value) {
+    var raw = String(value == null ? '' : value).trim();
+    if (!raw) return '';
+    try {
+      var parsed = new URL(raw);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      return esc(parsed.href);
+    } catch (_) { return ''; }
+  }
   function nl2br(s) { return esc(s).replace(/\n/g, '<br>'); }
   function toast(msg, type) {
     var t = document.createElement('div');
@@ -790,7 +799,7 @@
             ${weekTag ? `<span class="tag gray">${weekTag}</span>` : ''}
             <span class="tag gray">${esc(taskSummary)}</span>
             ${(p.library && p.library.length) ? `<span class="tag blue">📎 ${p.library.length} مصدر</span>` : ''}
-            ${p.link ? `<a class="tag blue" href="${esc(p.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="فتح الرابط المباشر">🔗 رابط</a>` : ''}
+            ${safeHttpUrl(p.link) ? `<a class="tag blue" href="${safeHttpUrl(p.link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="فتح الرابط المباشر">🔗 رابط</a>` : ''}
           </span>
           <span class="muted">${focus} د تركيز</span>
         </div>
@@ -862,7 +871,7 @@
         </div>
       </div>
       ${p.summary ? `<div class="lib-detail-summary-box" style="margin-bottom:12px">${nl2br(p.summary)}</div>` : ''}
-      ${p.link ? `<p style="margin:0 0 10px"><a class="btn btn-xs btn-ghost" href="${esc(p.link)}" target="_blank" rel="noopener">🔗 فتح رابط المشروع</a></p>` : ''}
+      ${safeHttpUrl(p.link) ? `<p style="margin:0 0 10px"><a class="btn btn-xs btn-ghost" href="${safeHttpUrl(p.link)}" target="_blank" rel="noopener noreferrer">🔗 فتح رابط المشروع</a></p>` : ''}
       ${linked.length ? `<div class="st-sec">📎 مصادر مرتبطة</div><div class="st-list" style="margin-bottom:12px">${linked.map(function (l) {
         return `<div class="st-row st-proj"><span class="item-title" style="font-size:var(--fs-base)">${esc(l.title)}</span><span class="item-meta">${esc(l.kind)}</span></div>`;
       }).join('')}</div>` : ''}
@@ -1336,12 +1345,15 @@
     var url = '', title = '';
     try { url = decodeURIComponent(encodedUrl || ''); title = decodeURIComponent(encodedTitle || 'المصدر'); }
     catch (e) { return toast('تعذر قراءة رابط المصدر', 'bad'); }
-    if (!/^https?:\/\//i.test(url)) return toast('رابط المصدر غير صالح', 'bad');
+    var safeOriginalUrl = safeHttpUrl(url);
+    if (!safeOriginalUrl) return toast('رابط المصدر غير صالح', 'bad');
     var mediaUrl = url;
     var yt = libYtId(url);
     if (yt) mediaUrl = 'https://www.youtube.com/embed/' + yt + '?rel=0';
-    openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + esc(mediaUrl) + '" title="' + esc(title) + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
-      '<p class="muted">إذا منع الموقع العرض داخل نور، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + esc(url) + '" target="_blank" rel="noopener">فتح المصدر خارج نور</a>');
+    var safeMediaUrl = safeHttpUrl(mediaUrl);
+    if (!safeMediaUrl) return toast('رابط عرض المصدر غير صالح', 'bad');
+    openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + safeMediaUrl + '" title="' + esc(title) + '" loading="lazy" sandbox="allow-scripts allow-same-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+      '<p class="muted">إذا منع الموقع العرض داخل نور، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + safeOriginalUrl + '" target="_blank" rel="noopener noreferrer">فتح المصدر خارج نور</a>');
   }
   function timerPrimary() {
     var t = state.timer;
@@ -2071,7 +2083,7 @@
     var isPdf = /\.pdf($|\?)/i.test(String(l.link || '')) || /\.pdf($|\?)/i.test(String(l.file || ''));
     var media = '';
     if (ytEmbed) media = `<div class="lib-video-wrap"><iframe class="lib-frame" src="${ytEmbed}" title="${esc(l.title)}" allow="accelerometer;autoplay;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe></div>`;
-    else if (isPdf) media = `<iframe class="lib-frame" src="${esc(l.file || l.link)}" title="${esc(l.title)}"></iframe>`;
+    else if (isPdf && safeHttpUrl(l.file || l.link)) media = `<iframe class="lib-frame" src="${safeHttpUrl(l.file || l.link)}" title="${esc(l.title)}" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>`;
     openModal(l.title, `
       <div class="lib-detail-head">
         <div class="lib-detail-cover-lg">${libCoverHTML(l, true)}</div>
@@ -2086,7 +2098,7 @@
           ${l.notes ? `<div class="lib-detail-summary">${nl2br(l.notes)}</div>` : ''}
           ${l.tags ? `<div class="meta-line">${String(l.tags).split(',').map(function (t) { t = t.trim(); return t ? `<span class="chip chip-auto">${esc(t)}</span>` : ''; }).join('')}</div>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
-            ${l.link ? `<a class="btn btn-xs btn-ghost" href="${esc(l.link)}" target="_blank" rel="noopener">🔗 فتح الرابط الأصلي</a>` : ''}
+            ${safeHttpUrl(l.link) ? `<a class="btn btn-xs btn-ghost" href="${safeHttpUrl(l.link)}" target="_blank" rel="noopener noreferrer">🔗 فتح الرابط الأصلي</a>` : ''}
             ${l._project ? `<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProjectTasks(${jsString(l.id)})">📋 مهام المشروع</button>` : ''}
             <button class="btn btn-xs ${l.completed_at ? '' : 'btn-success'}" onclick="NoorApp.toggleLibraryComplete(${jsString(l.id)})">${l.completed_at ? '↺ إلغاء الإنجاز' : '✓ إنجاز'}</button>
             <button class="btn btn-xs" onclick="NoorApp.openLibrary(${jsString(l.id)})">✎ تعديل</button>

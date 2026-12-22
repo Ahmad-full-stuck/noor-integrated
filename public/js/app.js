@@ -576,7 +576,7 @@
         (automaticCount ? '<button class="btn btn-sm btn-ghost" type="button" data-auto-schedule-goals>إعادة توزيع الأهداف التلقائية</button>' : '') +
         '<span class="count">المدة: ' + totalDays + ' يوم</span>' +
       '</div></div>' +
-      '<div class="card-body"><div class="goal-time-scroll"><div class="goal-time-canvas">' +
+      '<div class="card-body"><div class="goal-time-scroll" tabindex="0" role="region" aria-label="الخط الزمني لتوزيع الأهداف"><div class="goal-time-canvas">' +
         '<div class="goal-time-axis"><span>' + esc(minDate) + '</span>' + ticks.join('') + '<span>' + esc(maxDate) + '</span></div>' +
         lanes +
       '</div></div><p class="goal-timeline-help">الهدف التلقائي يبدأ من بداية الخطة ويأتي بعد الهدف التلقائي السابق حسب ترتيب القائمة. الأهداف اليدوية تبقى في تواريخها المحددة.</p></div></div>';

@@ -310,8 +310,25 @@
 
   /* ===== الإعدادات ===== */
   function getSettings() { return clone(db.settings); }
-  function setSetting(key, value) { db.settings[key] = value; save(); }
-  function setSettings(obj) { Object.assign(db.settings, obj || {}); save(); }
+  function setSetting(key, value) {
+    if (key === 'plan_start') {
+      if (!validDateString(value)) throw new Error('تاريخ بداية الخطة غير صالح');
+      db.settings[key] = String(value);
+      reflowDurationGoals();
+    } else {
+      db.settings[key] = value;
+    }
+    save();
+  }
+  function setSettings(obj) {
+    obj = obj || {};
+    if (obj.plan_start !== undefined && !validDateString(obj.plan_start)) {
+      throw new Error('تاريخ بداية الخطة غير صالح');
+    }
+    Object.assign(db.settings, obj);
+    if (obj.plan_start !== undefined) reflowDurationGoals();
+    save();
+  }
 
   /* ===== المهام اليومية ===== */
   function projectTaskDone(ptId) {

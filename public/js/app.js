@@ -456,7 +456,7 @@
         'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي') +
         (g.last_score == null ? '' : ' · آخر تقييم: ' + esc(g.last_score) + '%') + '</div></div>' +
         '<span class="chip chip-proj">' + esc(g.projects || 0) + ' مشروع</span>' +
-        '<div class="mini-actions"><button class="btn btn-xs btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(g.id) + ')">تقييم</button>' +
+        '<div class="mini-actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(g.id) + ')">تقييم</button>' +
         '<button class="icon-btn" aria-label="تعديل الهدف" onclick="NoorApp.openGoal(' + jsString(g.id) + ')">✎</button>' +
         '<button class="icon-btn danger" aria-label="أرشفة الهدف" onclick="NoorApp.archiveGoal(' + jsString(g.id) + ')">✕</button></div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد أهداف بعد</strong><p>اربط كل هدف بقيمة وحدد معيار إنجازه.</p></div>';

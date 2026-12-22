@@ -1728,7 +1728,7 @@
     } else if (reviewType && journalDone && !reviewSaved) {
       html += '<div class="review-banner"><div><strong>' + (reviewType === 'مراجعة شهرية' ? 'راجع شهرك وقيم نفسك' : 'راجع أسبوعك') + ' — يوم الخطة ' + planDay + '</strong>' +
         '<p>راجع الإنجازات والمشاريع والنتائج والأفكار والعقبات، ثم حدد ما تريد تطويره في الفترة التالية.</p></div>' +
-        '<button class="btn" onclick="NoorApp.openJournal(\'' + reviewType + '\',\'وعي ذاتي\')">ابدأ المراجعة</button></div>';
+        '<button class="btn" onclick="NoorApp.openJournal(' + jsString(reviewType) + ',\'وعي ذاتي\')">ابدأ المراجعة</button></div>';
     } else if (reviewType && journalDone && reviewSaved) {
       html += '<div class="review-banner review-banner--done"><div><strong>اكتملت مراجعة هذه الفترة</strong>' +
         '<p>حُفظت كمعلومة أصلية في اليوميات، ويمكنك الرجوع إليها من سجل المراجعات.</p></div>' +

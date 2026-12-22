@@ -6,7 +6,8 @@
   var state = {
     pushing: false, pendingPush: false, applyingRemote: false, reconciling: false,
     conflict: false, conflictServerRevision: 0, remoteSnapshot: null,
-    retryTimer: null, pushTimer: null, ok: false, lastError: ''
+    retryTimer: null, pushTimer: null, ok: false, lastError: '',
+    pageClosing: false, pagehideSnapshotPromise: null
   };
 
   function status() {
@@ -170,7 +171,7 @@
     }
   }
   async function pushNow() {
-    if (!security.isUnlocked() || state.applyingRemote || state.conflict) return false;
+    if (!security.isUnlocked() || state.applyingRemote || state.conflict || state.pageClosing) return false;
     if (!security.isOnline()) {
       try { await cacheCurrentAsPending(); paint('دون اتصال — نسخة مشفّرة محفوظة على الجهاز', false); } catch (_) {}
       return false;
@@ -189,13 +190,30 @@
       if (response.ok && result.ok) {
         var revision = Number(result.revision || expected + 1);
         security.setRevision(revision);
-        security.rememberEncrypted(encrypted, revision, false);
-        security.setOnline(true); clearDirty(); state.lastError = '';
+        if (state.pagehideSnapshotPromise) {
+          /* احتفظ بأحدث حالة محلية التُقطت أثناء الإغلاق، ولا تستبدلها بالحمولة الأقدم قيد الإرسال. */
+          var latestOnClose = await state.pagehideSnapshotPromise;
+          if (latestOnClose) {
+            security.rememberEncrypted(latestOnClose, revision, true);
+            markDirty();
+          } else {
+            security.rememberEncrypted(encrypted, revision, false);
+            clearDirty();
+          }
+          state.pagehideSnapshotPromise = null;
+        } else {
+          security.rememberEncrypted(encrypted, revision, false);
+          clearDirty();
+        }
+        security.setOnline(true); state.lastError = '';
         paint('مزامنة مشفّرة ومكتملة', true);
         return true;
       }
       if (response.status === 409 || result.code === 'revision_conflict') {
-        security.rememberEncrypted(encrypted, expected, true);
+        var conflictEnvelope = state.pagehideSnapshotPromise
+          ? await state.pagehideSnapshotPromise : encrypted;
+        security.rememberEncrypted(conflictEnvelope || encrypted, expected, true);
+        if (state.pagehideSnapshotPromise) state.pagehideSnapshotPromise = null;
         security.backupEncryptedCache();
         state.conflict = true;
         state.remoteSnapshot = await readRemote().catch(function () { return null; });
@@ -212,7 +230,10 @@
       state.lastError = error.message || 'تعذر الاتصال بالخادم';
       if (error.status !== 401) {
         security.setOnline(false);
-        try { await cacheCurrentAsPending(); } catch (_) {}
+        try {
+          if (state.pagehideSnapshotPromise) await state.pagehideSnapshotPromise;
+          else await cacheCurrentAsPending();
+        } catch (_) {}
         paint('تعذر الاتصال — النسخة المشفّرة محفوظة محلياً', false);
         scheduleRetry();
       } else paint('انتهت الجلسة — سجّل الدخول مجدداً', false);
@@ -223,7 +244,7 @@
     }
   }
   function queuePush() {
-    if (state.applyingRemote || state.conflict || !security.isUnlocked()) return;
+    if (state.applyingRemote || state.conflict || state.pageClosing || !security.isUnlocked()) return;
     if (state.pushTimer) clearTimeout(state.pushTimer);
     state.pushTimer = setTimeout(function () {
       state.pushTimer = null;
@@ -277,18 +298,27 @@
       security.setOnline(true); reconcile();
     });
     global.addEventListener('pagehide', function () {
+      state.pageClosing = true;
+      var hadQueuedWrite = !!state.pushTimer;
       if (state.pushTimer) { clearTimeout(state.pushTimer); state.pushTimer = null; }
-      if (!state.conflict && security.isUnlocked() && security.isOnline()) {
-        try {
-          var expected = Number(security.getRevision() || 0);
-          security.makeSyncEnvelope().then(function (encrypted) {
-            return fetch('/api/sync', {
-              method: 'POST', credentials: 'same-origin', keepalive: true,
-              headers: { 'Content-Type': 'application/json', 'If-Match': String(expected) },
-              body: JSON.stringify(encrypted)
-            });
-          });
-        } catch (_) {}
+      var dirty = false;
+      try { dirty = localStorage.getItem('noor_dirty') === '1'; } catch (_) {}
+      if (!state.conflict && security.isUnlocked() && (hadQueuedWrite || state.pendingPush || dirty)) {
+        /* لا نرسل keepalive منافساً عند الإغلاق؛ خزن النسخة المحلية مشفّرة ثم سوِّها عند الفتح التالي. */
+        state.pagehideSnapshotPromise = cacheCurrentAsPending().catch(function () { return null; });
+      }
+    });
+    global.addEventListener('pageshow', function () {
+      if (!state.pageClosing) return;
+      state.pageClosing = false;
+      if (state.pushing && state.pagehideSnapshotPromise) {
+        state.pendingPush = true;
+        return;
+      }
+      var pendingAtClose = state.pagehideSnapshotPromise;
+      state.pagehideSnapshotPromise = null;
+      if (pendingAtClose && !state.conflict) {
+        pendingAtClose.then(function () { return reconcile(); }).catch(function () {});
       }
     });
     var local = document.getElementById('noor-conflict-local');

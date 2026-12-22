@@ -139,9 +139,9 @@ test('goal planning assets receive fresh cache versions after a behavior change'
     path.join(__dirname, '..', 'public', 'js', 'lock.js'),
     'utf8'
   );
-  assert.match(indexSource, /css\/polish\.css\?v=2/);
-  assert.match(lockSource, /js\/store\.js\?v=21/);
-  assert.match(lockSource, /js\/app\.js\?v=20/);
+  assert.ok(indexSource.includes('css/polish.css?v=3'));
+  assert.ok(lockSource.includes('js/store.js?v=22'));
+  assert.ok(lockSource.includes('js/app.js?v=21'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {

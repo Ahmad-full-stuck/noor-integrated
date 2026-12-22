@@ -164,3 +164,44 @@ test('malformed salt, base64 and AES-GCM IV are rejected before decryption', asy
     /invalid_base64/
   );
 });
+test('switching vault accounts never imports the previous account legacy plaintext', async () => {
+  const storage = new MemoryStorage();
+  storage.setItem('noor_vault_meta_v1', JSON.stringify({
+    format: 'noor-vault-meta-v1',
+    email: 'first@example.test',
+    wrap_salt: '0123456789abcdef0123456789abcdef',
+    wrapped_key: { iv: 'AAAAAAAAAAAAAAAA', ciphertext: 'AA' },
+    revision: 3
+  }));
+  storage.setItem('noor_encrypted_cache_v1', JSON.stringify({
+    format: 'noor-local-cache-v1',
+    email: 'first@example.test',
+    revision: 3,
+    pending: false,
+    payload: { encrypted: true, v: 1, iv: 'AAAAAAAAAAAAAAAA', ciphertext: 'AA' }
+  }));
+  storage.setItem('noor_integrated_v1', '{"private":"first account legacy data"}');
+  storage.setItem('old_account_preference', 'first account only');
+
+  const h = createSecurity(storage);
+  h.security.installEphemeralStorage({ preserveLegacy: true });
+  assert.equal(storage.getItem('noor_integrated_v1'), '{"private":"first account legacy data"}');
+
+  const prepared = await h.security.prepareSetup('A strong test password 2026!');
+  h.security.activate(
+    prepared.key,
+    'second@example.test',
+    prepared.wrap_salt,
+    prepared.wrapped_key,
+    0,
+    true
+  );
+
+  assert.equal(h.security.getEmail(), 'second@example.test');
+  assert.equal(h.security.getVaultMeta().email, 'second@example.test');
+  assert.equal(storage.getItem('noor_integrated_v1'), null);
+  assert.equal(storage.getItem('old_account_preference'), null);
+  assert.equal(storage.data.has('noor_integrated_v1'), false);
+  assert.equal(storage.data.has('noor_encrypted_cache_v1'), true, 'the first account encrypted backup remains available');
+  assert.equal(h.security.getEncryptedCacheInfo(), null, 'the first account cache is not exposed to the second account');
+});

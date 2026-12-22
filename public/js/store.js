@@ -46,7 +46,7 @@
   function dayDiff(a, b) { return Math.round((parseDay(b) - parseDay(a)) / 86400000); }
   function validDateString(value) {
     var text = String(value || '');
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
     var parts = text.split('-').map(Number);
     var date = new Date(0);
     date.setUTCHours(0, 0, 0, 0);

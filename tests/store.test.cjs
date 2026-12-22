@@ -11,7 +11,7 @@ const storeSource = fs.readFileSync(
   'utf8'
 );
 
-function createStore() {
+function createStore(DateCtor = Date) {
   const values = new Map();
   const fakeWindow = {
     localStorage: {
@@ -24,7 +24,7 @@ function createStore() {
   const context = vm.createContext({
     window: fakeWindow,
     console,
-    Date,
+    Date: DateCtor,
     Math,
     JSON,
     Promise,
@@ -175,6 +175,57 @@ test('the current-day historical snapshot refreshes after new work', async () =>
   assert.equal(after, before + 1);
 });
 
+
+test('task carryover freezes the previous day and keeps weekly and period history intact', async () => {
+  const instant = new Date('2026-12-23T12:00:00.000Z').getTime();
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+  }
+
+  const store = createStore(FixedDate);
+  await store.ready;
+  const today = store.todayStr();
+  const yesterday = store.addDays(today, -1);
+  store.setSettings({ rest_day: 99 });
+  const overdue = store.addTask({ title: 'مهمة اليوم السابق', date: yesterday });
+  store.addSession({ date: yesterday, mode: 'countdown', actual_seconds: 95, planned_seconds: 600 });
+  store.addSession({ date: yesterday, mode: 'short', actual_seconds: 300, planned_seconds: 300 });
+
+  const current = store.daily();
+  assert.ok(current.tasks.some(item => item.id === overdue.id && item.carried));
+  assert.equal(JSON.parse(store.exportData()).tasks.find(item => item.id === overdue.id).date, today);
+
+  const archivedDay = store.getSnapshots().find(item => item.date === yesterday);
+  assert.ok(archivedDay, 'the prior day should be finalized before task dates change');
+  assert.equal(archivedDay.stats.total, 1);
+  assert.equal(archivedDay.stats.done, 0);
+  assert.equal(archivedDay.stats.minutes, 1.6);
+  assert.equal(archivedDay.stats.break_minutes, 5);
+  assert.equal(archivedDay.stats.sessions, 2);
+  assert.equal(archivedDay.stats.break_sessions, 1);
+
+  const weeklyDay = store.stats().week.find(item => item.date === yesterday);
+  assert.equal(weeklyDay.total, 1);
+  assert.equal(weeklyDay.done, 0);
+  const period = store.compareRanges(yesterday, yesterday, yesterday, yesterday).a;
+  assert.equal(period.total, 1);
+  assert.equal(period.done, 0);
+  assert.equal(period.minutes, 1.6);
+  assert.equal(period.break_minutes, 5);
+
+  store.toggleTask(overdue.id, true);
+  assert.equal(store.stats().today.done, 1);
+  const historicalAgain = store.stats().week.find(item => item.date === yesterday);
+  assert.equal(historicalAgain.total, 1);
+  assert.equal(historicalAgain.done, 0, 'completing the carried task today must not rewrite yesterday');
+
+  store.archiveTask(overdue.id);
+  store.daily();
+  const afterArchive = store.stats().week.find(item => item.date === yesterday);
+  assert.equal(afterArchive.total, 1);
+  assert.equal(afterArchive.done, 0, 'reopening the day must not rewrite a finalized snapshot after archiving');
+});
 
 test('habit projects generate only on configured weekdays and stop after their duration', async () => {
   const store = await freshStore();

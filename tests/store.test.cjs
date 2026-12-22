@@ -227,6 +227,33 @@ test('legacy goals retain their existing dates and migrate to manual timeline mo
   assert.equal(goal.schedule_mode, 'range');
 });
 
+test('changing plan start reflows only duration-based goals and preserves manual dates', async () => {
+  const store = await freshStore();
+  const originalStart = store.getSettings().plan_start;
+  const first = store.addGoal({ title: 'آلي أول', schedule_mode: 'duration', duration_days: 5 });
+  const second = store.addGoal({ title: 'آلي ثانٍ', schedule_mode: 'duration', duration_days: 12 });
+  const manual = store.addGoal({
+    title: 'موعد مستقل',
+    schedule_mode: 'range',
+    start_date: '2034-05-10',
+    end_date: '2034-06-08'
+  });
+  const nextStart = store.addDays(originalStart, 90);
+
+  store.setSettings({ plan_start: nextStart });
+
+  const goals = store.getGoals();
+  assert.equal(goals.find(goal => goal.id === first.id).start_date, nextStart);
+  assert.equal(goals.find(goal => goal.id === first.id).end_date, store.addDays(nextStart, 4));
+  assert.equal(goals.find(goal => goal.id === second.id).start_date, store.addDays(nextStart, 5));
+  assert.equal(goals.find(goal => goal.id === second.id).end_date, store.addDays(nextStart, 16));
+  assert.equal(goals.find(goal => goal.id === manual.id).start_date, '2034-05-10');
+  assert.equal(goals.find(goal => goal.id === manual.id).end_date, '2034-06-08');
+
+  const anotherStart = store.addDays(nextStart, 10);
+  store.setSetting('plan_start', anotherStart);
+  assert.equal(store.getGoals().find(goal => goal.id === first.id).start_date, anotherStart);
+});
 test('challenge badge is attached to the stable task identifier', async () => {
   const store = await freshStore();
   const task = store.addTask({ title: 'مهمة مرتبطة بتحدٍ' });

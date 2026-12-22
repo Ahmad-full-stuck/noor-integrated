@@ -866,7 +866,10 @@
     var at = now();
     p.archived_at = at;
     db.project_tasks.forEach(function (task) {
-      if (String(task.project_id) === String(id) && !task.archived_at) task.archived_at = at;
+      if (String(task.project_id) === String(id) && !task.archived_at) {
+        task.archived_at = at;
+        task.archived_with_project = String(id);
+      }
     });
     db.tasks.forEach(function (task) {
       if (String(task.project_id) === String(id) &&
@@ -990,6 +993,7 @@
     if (!t) throw new Error('المهمة غير موجودة');
     var at = now();
     t.archived_at = at;
+    delete t.archived_with_project;
     db.tasks.forEach(function (task) {
       if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) task.archived_at = at;
     });
@@ -1710,12 +1714,14 @@
     if (!item) throw new Error('العنصر المؤرشف غير موجود');
     var restoredArchiveStamp = item.archived_at;
     item.archived_at = null;
+    if (type === 'مهمة مشروع') delete item.archived_with_project;
     if (type === 'مشروع') {
       db.project_tasks.forEach(function (task) {
-        /* استعد فقط تعريفات المهام التي أرشفها هذا الإجراء مع المشروع نفسه.
-           لا تلغِ أرشفةً مستقلة نفذها المستخدم قبل أرشفة المشروع. */
-        if (String(task.project_id) === String(id) && task.archived_at === restoredArchiveStamp) {
+        var explicitlyGrouped = String(task.archived_with_project || '') === String(id);
+        var legacyGrouped = !task.archived_with_project && task.archived_at === restoredArchiveStamp;
+        if (String(task.project_id) === String(id) && (explicitlyGrouped || legacyGrouped)) {
           task.archived_at = null;
+          delete task.archived_with_project;
         }
       });
     }

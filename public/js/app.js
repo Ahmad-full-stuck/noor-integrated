@@ -580,7 +580,7 @@
       '<div class="card-body"><div class="goal-time-scroll" tabindex="0" role="region" aria-label="الخط الزمني لتوزيع الأهداف"><div class="goal-time-canvas">' +
         '<div class="goal-time-axis"><span>' + esc(minDate) + '</span>' + ticks.join('') + '<span>' + esc(maxDate) + '</span></div>' +
         lanes +
-      '</div></div><p class="goal-timeline-help">الهدف التلقائي يبدأ من بداية الخطة ويأتي بعد الهدف التلقائي السابق حسب ترتيب القائمة. الأهداف اليدوية تبقى في تواريخها المحددة.</p></div></div>';
+      '</div></div><p class="goal-timeline-help">الهدف التلقائي يبدأ من بداية الخطة ويأتي بعد الهدف التلقائي السابق حسب ترتيب القائمة. الأهداف اليدوية تبقى في تواريخها المحددة. على الهاتف مرر من محور التاريخ أو المساحة الفارغة أفقياً، واسحب الشريط نفسه لتحريك الهدف.</p></div></div>';
   }
   function bindGoalDnD() {
     var timeline = document.querySelector('.goal-timeline');

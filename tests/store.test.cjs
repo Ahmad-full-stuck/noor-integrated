@@ -344,3 +344,69 @@ test('project subtasks retain nested structure, ordering, required gates, and re
   projectTask = store.getProjects().find(item => item.id === project.id).tasks[0];
   assert.equal(projectTask.repeat_done, 1);
 });
+
+
+test('project task creation preserves nested subtasks, repeat target and linked sources', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع حفظ التفاصيل' });
+  const definition = store.addProjectTask(project.id, {
+    title: 'المهمة ذات الخطوات',
+    times: 4,
+    subtasks_mode: 'sequence',
+    subtasks_required: true,
+    subtasks: [{ id: 'root', title: 'الخطوة الأم', children: [
+      { id: 'child', title: 'الخطوة الداخلية', required: true }
+    ] }],
+    sources: [{ title: 'مرجع المهمة', url: 'https://example.com' }]
+  });
+  const task = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(task.id, definition.id);
+  assert.equal(task.repeat_required, 4);
+  assert.equal(task.repeat_done, 0);
+  assert.equal(task.subtasks[0].children[0].title, 'الخطوة الداخلية');
+  assert.equal(task.subtasks_mode, 'sequence');
+  assert.equal(task.subtasks_required, true);
+  assert.equal(task.sources[0].title, 'مرجع المهمة');
+});
+
+test('marking a repeated project task from its project page records one execution per click', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع التكرار' });
+  const definition = store.addProjectTask(project.id, {
+    title: 'قراءة صفحات',
+    days: '0,1,2,3,4,5,6',
+    times: 3
+  });
+  store.toggleProjectTask(definition.id);
+  let task = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(task.repeat_done, 1);
+  assert.equal(task.completed_at, null);
+  store.toggleProjectTask(definition.id);
+  task = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(task.repeat_done, 2);
+  assert.equal(task.completed_at, null);
+  store.toggleProjectTask(definition.id);
+  task = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(task.repeat_done, 3);
+  assert.ok(task.completed_at);
+  store.toggleProjectTask(definition.id);
+  task = store.getProjects().find(item => item.id === project.id).tasks[0];
+  assert.equal(task.repeat_done, 2);
+  assert.equal(task.completed_at, null);
+});
+
+test('weekly and 28-day monthly reviews follow the saved plan day and remain journal records', async () => {
+  const store = await freshStore();
+  const start = store.todayStr();
+  store.setSettings({ plan_start: start });
+  assert.equal(store.reviewTypeForDate(store.addDays(start, 6)), 'مراجعة أسبوعية');
+  assert.equal(store.reviewTypeForDate(store.addDays(start, 13)), 'مراجعة أسبوعية');
+  assert.equal(store.reviewTypeForDate(store.addDays(start, 20)), 'مراجعة أسبوعية');
+  const day28 = store.addDays(start, 27);
+  assert.equal(store.reviewTypeForDate(day28), 'مراجعة شهرية');
+  assert.equal(store.reviewTypeForDate(store.addDays(start, 28)), '');
+
+  store.addJournal({ type: 'مراجعة شهرية', date: day28, body: 'مراجعة الدورة', space: 'وعي ذاتي', period_day: 28 });
+  assert.equal(store.hasReviewForDate(day28), true);
+  assert.equal(store.getJournal('مراجعة شهرية', 'وعي ذاتي').some(item => item.date === day28 && item.period_day === 28), true);
+});

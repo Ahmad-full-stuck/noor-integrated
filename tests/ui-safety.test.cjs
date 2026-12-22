@@ -142,7 +142,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
     path.join(__dirname, '..', 'public', 'js', 'lock.js'),
     'utf8'
   );
-  assert.ok(indexSource.includes('css/polish.css?v=4'));
+  assert.ok(indexSource.includes('css/polish.css?v=5'));
   assert.ok(lockSource.includes('js/store.js?v=22'));
   assert.ok(lockSource.includes('js/app.js?v=22'));
 });

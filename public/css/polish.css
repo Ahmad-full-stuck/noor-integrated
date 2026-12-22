@@ -696,7 +696,7 @@ input[type="email"], input[type="password"], textarea, select {
   overflow: hidden;
   border: 1px solid var(--accent-hover);
   border-radius: 6px;
-  background: var(--accent);
+  background: var(--accent-hover);
   color: #FBFAF6;
   box-shadow: 0 2px 5px rgba(45,44,39,.12);
   cursor: grab;

@@ -1509,12 +1509,13 @@
       var a = result.a, b = result.b;
       var delta = a.pct - b.pct;
       var minutesDelta = a.minutes - b.minutes;
+      var breakDelta = (a.break_minutes || 0) - (b.break_minutes || 0);
       $('#customCompareResult').innerHTML =
         '<div class="custom-compare-grid">' +
-          '<div><span class="muted">الفترة الأولى</span><strong>' + esc(a.from) + ' — ' + esc(a.to) + '</strong><b>' + a.pct + '%</b><span>' + a.done + ' / ' + a.total + ' مهام · ' + a.minutes + ' دقيقة · ' + a.sessions + ' جلسة</span></div>' +
-          '<div><span class="muted">الفترة الثانية</span><strong>' + esc(b.from) + ' — ' + esc(b.to) + '</strong><b>' + b.pct + '%</b><span>' + b.done + ' / ' + b.total + ' مهام · ' + b.minutes + ' دقيقة · ' + b.sessions + ' جلسة</span></div>' +
+          '<div><span class="muted">الفترة الأولى</span><strong>' + esc(a.from) + ' — ' + esc(a.to) + '</strong><b>' + a.pct + '%</b><span>' + a.done + ' / ' + a.total + ' مهام · ' + a.minutes + ' د تركيز · ' + (a.break_minutes || 0) + ' د استراحة · ' + a.sessions + ' جلسة</span></div>' +
+          '<div><span class="muted">الفترة الثانية</span><strong>' + esc(b.from) + ' — ' + esc(b.to) + '</strong><b>' + b.pct + '%</b><span>' + b.done + ' / ' + b.total + ' مهام · ' + b.minutes + ' د تركيز · ' + (b.break_minutes || 0) + ' د استراحة · ' + b.sessions + ' جلسة</span></div>' +
         '</div><div class="custom-compare-delta">فرق الإنجاز: ' + (delta > 0 ? '+' : '') + delta + ' نقطة مئوية · فرق وقت التركيز: ' +
-        (minutesDelta > 0 ? '+' : '') + minutesDelta + ' دقيقة</div>';
+        (minutesDelta > 0 ? '+' : '') + minutesDelta + ' دقيقة · فرق الاستراحة: ' + (breakDelta > 0 ? '+' : '') + breakDelta + ' دقيقة</div>';
     });
   }
   function renderStats() {
@@ -1545,7 +1546,7 @@
       '<tr><td>أفكار ومعرفة</td><td>' + (st.learning.ideas + st.learning.knowledge) + '</td></tr>';
     var snapshots = S.getSnapshots().map(function (x) {
       return '<tr><td>' + esc(x.date) + '</td><td>' + x.stats.done + ' / ' + x.stats.total + '</td>' +
-        '<td>' + x.stats.pct + '%</td><td>' + x.stats.minutes + ' د</td></tr>';
+        '<td>' + x.stats.pct + '%</td><td>' + x.stats.minutes + ' د' + '<small class="muted" style="display:block">استراحة: ' + (x.stats.break_minutes || 0) + ' د</small></td></tr>';
     }).join('') || '<tr><td colspan="4" class="muted">لا توجد لقطات تاريخية بعد. تُحفظ تلقائياً عند فتح الإحصائيات.</td></tr>';
     var weekPct = Math.min(100, Math.round(st.weekMinutes / Math.max(1, st.weeklyTarget) * 100));
     var dayPct = Math.max(0, Math.min(100, Number(st.today.pct) || 0));

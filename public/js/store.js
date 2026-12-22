@@ -1542,6 +1542,8 @@
     db.sessions.forEach(function (session) { collect(session.date); });
     Object.keys(dates).sort().forEach(function (date) {
       var snapshot = db.snapshots.find(function (item) { return item.date === date; });
+      /* لا تعِد كتابة اليوم الذي ثُبّت سابقاً؛ قد تكون بيانات مهمته تغيّرت بعد ذلك. */
+      if (snapshot && snapshot.finalized_at) return;
       var finalStats = calculateDayCompletion(date);
       if (snapshot) {
         snapshot.stats = finalStats;

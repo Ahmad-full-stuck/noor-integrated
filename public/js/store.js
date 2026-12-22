@@ -323,20 +323,17 @@
       return projectTaskCompleted(task);
     }) ? (project.completed_at || now()) : null;
   }
-  function nextBarrierHost() {
+  function nextBarrierHost(weekday) {
     var list = active(db.barrier_hosts).sort(function (a, b) {
-      return (a.sort || 0) - (b.sort || 0) || String(a.created_at || '').localeCompare(b.created_at || '');
+      return (a.sort || 0) - (b.sort || 0) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
     });
     if (!list.length) return null;
-    var limit = Math.max(1, num(db.settings.barrier_limit, 5));
-    function hasRemaining(h) {
-      return db.barrier_tasks.some(function (t) {
-        return String(t.host_id) === String(h.id) && !t.archived_at && !t.used_at &&
-          (db.barrier_tasks.filter(function (x) { return String(x.host_id) === String(h.id) && !x.archived_at; })
-            .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }).slice(0, limit).some(function (x) { return String(x.id) === String(t.id); }));
-      });
-    }
-    return list.find(hasRemaining) || list[0];
+    var eligible = list.map(function (host) {
+      return { host: host, task: nextBarrierTask(host.id, weekday) };
+    }).filter(function (entry) { return !!entry.task; });
+    if (!eligible.length) return null;
+    /* اختر أول حاجز لديه مهمة مسموحة اليوم وغير مستخدمة؛ وإذا انتهت الدورة فابدأ من أول حاجز صالح. */
+    return (eligible.find(function (entry) { return !entry.task.used_at; }) || eligible[0]).host;
   }
   function nextBarrierTask(hostId, weekday) {
     var limit = Math.max(1, num(db.settings.barrier_limit, 5));
@@ -463,8 +460,8 @@
       });
 
       if (isBarrier) {
-        var host = nextBarrierHost(), bt = host ? nextBarrierTask(host.id, wd) : null;
-        if (host || bt) {
+        var host = nextBarrierHost(wd), bt = host ? nextBarrierTask(host.id, wd) : null;
+        if (host && bt) {
           var existsB = db.tasks.some(function (t) {
             return t.date === today && t.source === 'barrier';
           });
@@ -869,7 +866,10 @@
     var at = now();
     p.archived_at = at;
     db.project_tasks.forEach(function (task) {
-      if (String(task.project_id) === String(id) && !task.archived_at) task.archived_at = at;
+      if (String(task.project_id) === String(id) && !task.archived_at) {
+        task.archived_at = at;
+        task.archived_with_project = String(id);
+      }
     });
     db.tasks.forEach(function (task) {
       if (String(task.project_id) === String(id) &&
@@ -898,10 +898,16 @@
   }
   function studyTasks(value, old) {
     var oldArr = Array.isArray(old) ? old : [];
+    var used = Object.create(null);
     return String(value || '').split(/\r?\n/).map(function (x) { return x.trim(); })
-      .filter(Boolean).map(function (x, i) {
-        var prev = oldArr[i] || {};
-        return { id: prev.id || uid(), title: x, done: !!prev.done };
+      .filter(Boolean).map(function (title) {
+        /* اربط حالة الإنجاز بعنوان المهمة لا بموضع السطر؛ إعادة الترتيب لا تنقل علامة الصح لمهمة أخرى. */
+        var index = oldArr.findIndex(function (previous, i) {
+          return !used[i] && String(previous.title || '').trim() === title;
+        });
+        var previous = index >= 0 ? oldArr[index] : {};
+        if (index >= 0) used[index] = true;
+        return { id: previous.id || uid(), title: title, done: !!previous.done };
       });
   }
   function addStudySubject(projectId, b) {
@@ -987,6 +993,7 @@
     if (!t) throw new Error('المهمة غير موجودة');
     var at = now();
     t.archived_at = at;
+    delete t.archived_with_project;
     db.tasks.forEach(function (task) {
       if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) task.archived_at = at;
     });
@@ -1158,9 +1165,17 @@
 
   /* ===== المؤقت والجلسات ===== */
   function addSession(b) {
+    b = b || {};
+    var actualSeconds = b.actual_seconds !== undefined
+      ? Math.max(0, num(b.actual_seconds, 0))
+      : Math.max(0, num(b.minutes, 0) * 60);
+    var plannedSeconds = b.planned_seconds !== undefined
+      ? Math.max(0, num(b.planned_seconds, 0))
+      : Math.max(0, num(b.planned, b.minutes) * 60);
     var s = {
       id: uid(), date: b.date || todayStr(), mode: b.mode || 'pomodoro',
-      minutes: num(b.minutes, 0), planned: num(b.planned, b.minutes),
+      minutes: actualSeconds / 60, planned: plannedSeconds / 60,
+      actual_seconds: actualSeconds, planned_seconds: plannedSeconds,
       project_id: b.project_id ? String(b.project_id) : null,
       task_id: b.task_id ? String(b.task_id) : null,
       title: String(b.title || ''), completed: b.completed === undefined ? 1 : (b.completed ? 1 : 0),
@@ -1171,14 +1186,19 @@
   function getSessions(limit) {
     return db.sessions.slice().sort(function (a, b) { return b.created_at.localeCompare(a.created_at); })
       .slice(0, limit || 50).map(function (s) {
-        return { id: s.id, date: s.date, mode: s.mode, minutes: s.minutes,
-          planned: num(s.planned, s.minutes), completed: s.completed !== 0,
+        var minutes = num(s.minutes, 0);
+        var planned = num(s.planned, minutes);
+        return {
+          id: s.id, date: s.date, mode: s.mode, minutes: minutes,
+          planned: planned,
+          actual_seconds: s.actual_seconds === undefined ? minutes * 60 : num(s.actual_seconds, 0),
+          planned_seconds: s.planned_seconds === undefined ? planned * 60 : num(s.planned_seconds, 0),
+          completed: s.completed !== 0,
           project_id: s.project_id || null, project_name: projectName(s.project_id),
-          task_id: s.task_id || null, title: s.title || '' };
+          task_id: s.task_id || null, title: s.title || ''
+        };
       });
   }
-
-  /* ===== الرغبات/المكافآت ===== */
   function getDesires() {
     return active(db.desires).map(function (d) {
       var c = find(db.challenges, d.challenge_id);
@@ -1471,15 +1491,29 @@
     var habits = db.habit_occ.filter(function (o) { return o.date === date; });
     var total = tasks.length + habits.length;
     var done = tasks.filter(function (t) { return t.done; }).length + habits.filter(function (o) { return o.done; }).length;
-    var minutes = db.sessions.filter(function (s) { return s.date === date; })
-      .reduce(function (m, s) { return m + num(s.minutes, 0); }, 0);
+    var sessions = db.sessions.filter(function (session) { return session.date === date; });
+    var isBreak = function (session) { return ['break', 'short', 'long', 'short_break', 'long_break'].indexOf(session.mode) >= 0; };
+    var durationSeconds = function (session) {
+      return session.actual_seconds === undefined
+        ? Math.max(0, num(session.minutes, 0) * 60)
+        : Math.max(0, num(session.actual_seconds, 0));
+    };
+    var focusSeconds = sessions.filter(function (session) { return !isBreak(session); })
+      .reduce(function (sum, session) { return sum + durationSeconds(session); }, 0);
+    var breakSessions = sessions.filter(isBreak);
+    var breakSeconds = breakSessions.reduce(function (sum, session) { return sum + durationSeconds(session); }, 0);
     var subs = tasks.reduce(function (a, t) {
       var required = (t.subs || []).filter(function (s) { return !s.optional; });
       a.total += required.length;
       a.done += required.filter(function (s) { return s.done; }).length;
       return a;
     }, { total: 0, done: 0 });
-    return { date: date, total: total, done: done, pct: total ? Math.round(done / total * 100) : 0, minutes: minutes, subs: subs };
+    return {
+      date: date, total: total, done: done, pct: total ? Math.round(done / total * 100) : 0,
+      minutes: Math.round(focusSeconds / 6) / 10,
+      break_minutes: Math.round(breakSeconds / 6) / 10,
+      sessions: sessions.length, break_sessions: breakSessions.length, subs: subs
+    };
   }
   function getSnapshots() { return clone(db.snapshots.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })); }
   function saveSnapshot() {
@@ -1518,11 +1552,20 @@
     var sessions = db.sessions.filter(function (s) { return s.date >= from && s.date <= to; });
     var total = tasks.length + habits.length;
     var done = tasks.filter(function (t) { return t.done; }).length + habits.filter(function (o) { return o.done; }).length;
+    var isBreak = function (session) { return ['break', 'short', 'long', 'short_break', 'long_break'].indexOf(session.mode) >= 0; };
+    var seconds = function (session) {
+      return session.actual_seconds === undefined
+        ? Math.max(0, num(session.minutes, 0) * 60)
+        : Math.max(0, num(session.actual_seconds, 0));
+    };
+    var breakSessions = sessions.filter(isBreak);
     return {
       from: from, to: to, total: total, done: done,
       pct: total ? Math.round(done / total * 100) : 0,
-      minutes: sessions.reduce(function (m, s) { return m + num(s.minutes, 0); }, 0),
-      sessions: sessions.length
+      minutes: Math.round(sessions.filter(function (session) { return !isBreak(session); })
+        .reduce(function (sum, session) { return sum + seconds(session); }, 0) / 6) / 10,
+      break_minutes: Math.round(breakSessions.reduce(function (sum, session) { return sum + seconds(session); }, 0) / 6) / 10,
+      sessions: sessions.length, break_sessions: breakSessions.length
     };
   }
   function compareRanges(fromA, toA, fromB, toB) {
@@ -1574,14 +1617,18 @@
       var done = projectTasks.filter(function (t) { return projectTaskCompleted(t); }).length +
         studyTasks.filter(function (t) { return t.done; }).length + habitTasks.filter(function (t) { return t.done; }).length;
       var minutes = db.sessions.filter(function (session) {
-        return String(session.project_id) === String(p.id) && session.mode !== 'break' &&
-          session.mode !== 'short' && session.mode !== 'long';
-      }).reduce(function (m, session) { return m + num(session.minutes, 0); }, 0);
+        return String(session.project_id) === String(p.id) &&
+          ['break', 'short', 'long', 'short_break', 'long_break'].indexOf(session.mode) < 0;
+      }).reduce(function (sum, session) {
+        var seconds = session.actual_seconds === undefined
+          ? num(session.minutes, 0) * 60 : num(session.actual_seconds, 0);
+        return sum + seconds;
+      }, 0) / 60;
       return {
         id: p.id, name: p.name, type: p.type, duration: num(p.duration, 0),
         tasks: total, done: done, study_tasks: studyTasks.length,
         study_done: studyTasks.filter(function (t) { return t.done; }).length,
-        minutes: minutes, resources: (p.library_ids || []).filter(function (id) {
+        minutes: Math.round(minutes * 10) / 10, resources: (p.library_ids || []).filter(function (id) {
           return !!find(db.library, id) && !find(db.library, id).archived_at;
         }).length
       };
@@ -1665,17 +1712,22 @@
     };
     var item = find(tables[type] || [], id);
     if (!item) throw new Error('العنصر المؤرشف غير موجود');
+    var restoredArchiveStamp = item.archived_at;
     item.archived_at = null;
+    if (type === 'مهمة مشروع') delete item.archived_with_project;
     if (type === 'مشروع') {
       db.project_tasks.forEach(function (task) {
-        if (String(task.project_id) === String(id)) task.archived_at = null;
+        var explicitlyGrouped = String(task.archived_with_project || '') === String(id);
+        var legacyGrouped = !task.archived_with_project && task.archived_at === restoredArchiveStamp;
+        if (String(task.project_id) === String(id) && (explicitlyGrouped || legacyGrouped)) {
+          task.archived_at = null;
+          delete task.archived_with_project;
+        }
       });
     }
     save();
     return clone(item);
   }
-
-  /* ===== ترحيل خزنة v2 القديمة إلى مخطط نور المتكامل v3 ===== */
   function legacyRows(value) { return Array.isArray(value) ? value : []; }
   function legacyId(value, fallback) {
     return value && value.id != null ? String(value.id) : String(fallback);

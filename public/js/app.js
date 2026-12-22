@@ -553,9 +553,10 @@
       var mode = g.schedule_mode === 'duration' ? 'تلقائي' : 'يدوي';
       var title = g.title + ' — ' + from + ' إلى ' + to + '، ' + length + ' يوم';
       return '<div class="goal-time-row" data-goal-id="' + esc(g.id) + '">' +
-        '<div class="goal-time-label" draggable="true" data-goal-order-handle title="اسحب لترتيب الأهداف">' +
+        '<div class="goal-time-label" draggable="true" tabindex="0" role="group" data-goal-order-handle aria-label="ترتيب الهدف ' + esc(g.title) + '، استخدم Alt مع السهمين للأعلى والأسفل">' +
           '<span class="goal-order-grip" aria-hidden="true">⠿</span>' +
           '<span class="goal-time-name"><strong>' + esc(g.title) + '</strong><small>' + esc(from) + ' — ' + esc(to) + ' · ' + length + ' يوم · ' + mode + '</small></span>' +
+          '<span class="goal-order-actions"><button type="button" data-goal-move="up" aria-label="تحريك ' + esc(g.title) + ' للأعلى" title="للأعلى">↑</button><button type="button" data-goal-move="down" aria-label="تحريك ' + esc(g.title) + ' للأسفل" title="للأسفل">↓</button></span>' +
         '</div>' +
         '<div class="goal-time-track" data-total-days="' + totalDays + '" dir="ltr">' + todayMarker +
           '<button type="button" class="goal-time-bar" data-goal-id="' + esc(g.id) + '" data-start-date="' + esc(from) + '" data-duration-days="' + length + '"' +
@@ -584,9 +585,44 @@
     var timeline = document.querySelector('.goal-timeline');
     if (!timeline) return;
     var draggingId = null;
+    function moveGoalToIndex(id, nextIndex) {
+      var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+      var from = ids.indexOf(String(id));
+      if (from < 0) return;
+      var target = Math.max(0, Math.min(ids.length - 1, Number(nextIndex)));
+      if (target === from) return;
+      ids.splice(from, 1);
+      ids.splice(target, 0, String(id));
+      tryFn(function () {
+        S.reorderGoals(ids);
+        renderVision();
+        toast('تم تحديث ترتيب الأهداف');
+      });
+    }
     var orderHandles = timeline.querySelectorAll('[data-goal-order-handle]');
     Array.prototype.forEach.call(orderHandles, function (handle) {
+      handle.addEventListener('keydown', function (event) {
+        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+        event.preventDefault();
+        var row = handle.closest('.goal-time-row');
+        if (!row) return;
+        var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+        var index = ids.indexOf(row.dataset.goalId);
+        moveGoalToIndex(row.dataset.goalId, index + (event.key === 'ArrowUp' ? -1 : 1));
+      });
+      handle.querySelectorAll('[data-goal-move]').forEach(function (button) {
+        button.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          var row = handle.closest('.goal-time-row');
+          if (!row) return;
+          var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
+          var index = ids.indexOf(row.dataset.goalId);
+          moveGoalToIndex(row.dataset.goalId, index + (button.dataset.goalMove === 'up' ? -1 : 1));
+        });
+      });
       handle.addEventListener('dragstart', function (event) {
+        if (event.target && event.target.closest && event.target.closest('button')) { event.preventDefault(); return; }
         var row = handle.closest('.goal-time-row');
         draggingId = row ? row.dataset.goalId : null;
         if (!draggingId) return;
@@ -738,12 +774,15 @@
   }
   function archiveValue(id) { confirmBox('أرشفة القيمة', 'ستُنقل القيمة إلى الأرشيف.', function () { tryFn(function () { S.archiveValue(id); renderVision(); }); }); }
 
-  function goalAutoStartPreview(excludeId) {
+  function goalAutoStartPreview(goalId) {
     var goals = S.getGoals().filter(function (goal) {
-      return goal.schedule_mode === 'duration' && String(goal.id) !== String(excludeId || '');
+      return goal.schedule_mode === 'duration';
     }).sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0); });
     var cursor = S.getSettings().plan_start || S.todayStr();
-    goals.forEach(function (goal) { cursor = S.addDays(cursor, Math.max(1, Number(goal.duration_days) || 1)); });
+    for (var i = 0; i < goals.length; i++) {
+      if (goalId && String(goals[i].id) === String(goalId)) return cursor;
+      cursor = S.addDays(cursor, Math.max(1, Number(goals[i].duration_days) || 1));
+    }
     return cursor;
   }
   function syncGoalScheduleForm(excludeId) {

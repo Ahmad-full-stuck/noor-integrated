@@ -125,9 +125,11 @@ test('timeline layout uses its own horizontal scroller at narrow widths', () => 
   );
   assert.match(polishSource, /\.goal-time-scroll\s*\{[^}]*overflow-x:\s*auto/s);
   assert.match(polishSource, /\.goal-time-canvas\s*\{[^}]*min-width:\s*760px/s);
-  assert.match(polishSource, /\.goal-time-bar\s*\{[^}]*touch-action:\s*pan-y/s);
+  assert.match(polishSource, /\.goal-time-track\s*\{[^}]*touch-action:\s*auto/s);
+  assert.match(polishSource, /\.goal-time-bar\s*\{[^}]*touch-action:\s*none/s);
   assert.match(polishSource, /\.goal-order-actions button\s*\{[^}]*min-width:\s*28px/s);
   assert.match(polishSource, /\.goal-time-axis\s*\{[^}]*margin-inline-end:\s*260px/s);
+  assert.match(polishSource, /@media \(max-width: 640px\)\s*\{[^}]*\.goal-time-axis \{ width: calc\(100% - 260px\); margin-inline-start: 0; margin-inline-end: 260px;/s);
 });
 
 test('goal planning assets receive fresh cache versions after a behavior change', () => {

@@ -1126,12 +1126,14 @@
     var start = scheduleMode === 'duration'
       ? (validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr())
       : String(b.start_date || todayStr()).slice(0, 10);
-    var duration = checkedGoalDuration(b.duration_days !== undefined
-      ? b.duration_days
-      : (b.end_date && validDateString(start) ? dayDiff(start, String(b.end_date).slice(0, 10)) + 1 : 7));
-    var end = scheduleMode === 'duration' ? addDays(start, duration - 1) :
-      String(b.end_date || addDays(start, duration - 1)).slice(0, 10);
-    if (scheduleMode === 'range') duration = validateGoalRange(start, end);
+    var duration, end;
+    if (scheduleMode === 'duration') {
+      duration = checkedGoalDuration(b.duration_days === undefined ? 7 : b.duration_days);
+      end = addDays(start, duration - 1);
+    } else {
+      end = String(b.end_date || addDays(start, b.duration_days === undefined ? 6 : checkedGoalDuration(b.duration_days) - 1)).slice(0, 10);
+      duration = validateGoalRange(start, end);
+    }
     var g = {
       id: uid(), value_id: b.value_id ? String(b.value_id) : null, title: title,
       why: String(b.why || ''), measure: String(b.measure || ''),
@@ -1152,14 +1154,13 @@
       ? b.schedule_mode : (g.schedule_mode || 'range');
     var start = b.start_date !== undefined ? String(b.start_date) : String(g.start_date || todayStr());
     if (!validDateString(start)) throw new Error('تاريخ بداية الهدف غير صالح');
-    var duration = b.duration_days !== undefined
-      ? checkedGoalDuration(b.duration_days)
-      : checkedGoalDuration(g.duration_days || (dayDiff(start, g.end_date || addDays(start, 6)) + 1));
-    var end;
+    var duration, end;
     if (scheduleMode === 'duration') {
+      duration = checkedGoalDuration(b.duration_days !== undefined
+        ? b.duration_days : (g.duration_days || dayDiff(start, g.end_date || addDays(start, 6)) + 1));
       end = addDays(start, duration - 1);
     } else {
-      end = b.end_date !== undefined ? String(b.end_date) : String(g.end_date || addDays(start, duration - 1));
+      end = b.end_date !== undefined ? String(b.end_date) : String(g.end_date || addDays(start, (g.duration_days || 7) - 1));
       duration = validateGoalRange(start, end);
     }
     ['title','why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });

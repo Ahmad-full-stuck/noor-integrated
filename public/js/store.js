@@ -935,7 +935,14 @@
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var t = {
       id: uid(), project_id: String(projectId), title: title, desc: String(b.desc || ''),
-      days: b.days || '', times: Math.max(1, num(b.times, 1)), done_count: 0, mode: b.mode || 'sequence',
+      days: b.days || '',
+      times: Math.max(1, num(b.repeat_required, num(b.times, 1))),
+      repeat_required: Math.max(1, num(b.repeat_required, num(b.times, 1))),
+      repeat_done: 0, done_count: 0, mode: b.mode || 'sequence',
+      subtasks: normalizeSubs(b.subtasks, []),
+      subtasks_mode: b.subtasks_mode || 'sequence',
+      subtasks_required: b.subtasks_required !== false,
+      sources: Array.isArray(b.sources) ? clone(b.sources) : [],
       completed_at: null, hours: Math.max(0, num(b.hours, 0)),
       sort: nextSort(db.project_tasks.filter(function (x) { return String(x.project_id) === String(projectId); }))
     };
@@ -976,22 +983,23 @@
   function toggleProjectTask(id) {
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
-    if (!t.completed_at) {
-      var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
+    var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
+    var currentCount = Math.min(requiredCount, projectTaskDone(id));
+
+    /* النقرة الواحدة تسجل تنفيذًا واحدًا فقط؛ لا تُكمل التكرار كله دفعة واحدة. */
+    if (t.completed_at || currentCount >= requiredCount) {
+      t.repeat_done = Math.max(0, currentCount - 1);
+      t.done_count = t.repeat_done;
+      t.completed_at = null;
+    } else {
       if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) {
         throw new Error('أكمل الخطوات الفرعية المطلوبة أولاً');
       }
-      var currentCount = projectTaskDone(id);
-      if (currentCount < requiredCount) {
-        t.repeat_done = requiredCount;
-        t.done_count = requiredCount;
-      }
-      t.completed_at = now();
-    } else {
-      t.completed_at = null;
-      if (num(t.repeat_done, 0) >= Math.max(1, num(t.times, 1))) t.repeat_done = Math.max(0, num(t.times, 1) - 1);
+      t.repeat_done = currentCount + 1;
       t.done_count = t.repeat_done;
+      t.completed_at = t.repeat_done >= requiredCount ? now() : null;
     }
+    syncProjectCompletion(t.project_id);
     save(); return clone(t);
   }
   function setProjectComplete(id, done) {
@@ -1305,7 +1313,10 @@
     var j = {
       id: uid(), date: b.date || todayStr(), type: b.type || 'يومية',
       title: String(b.title || ''), body: body, mood: b.mood || '',
-      space: b.space || 'وعي ذاتي', tags: String(b.tags || ''), created_at: now()
+      space: b.space || 'وعي ذاتي', tags: String(b.tags || ''),
+      period_day: b.period_day == null ? null : Math.max(1, num(b.period_day, 1)),
+      period_start: b.period_start || '', period_end: b.period_end || '',
+      created_at: now()
     };
     db.journal.push(j); save(); return clone(j);
   }
@@ -1466,9 +1477,28 @@
     else db.snapshots.push({ id: uid(), date: t, stats: dayCompletion(t), created_at: now() });
     save();
   }
-  function planDay() {
+  function planDayForDate(date) {
     var start = db.settings.plan_start || todayStr();
-    return Math.max(1, dayDiff(start, todayStr()) + 1);
+    var target = String(date || todayStr()).slice(0, 10);
+    return Math.max(1, dayDiff(start, target) + 1);
+  }
+  function planDay() {
+    return planDayForDate(todayStr());
+  }
+  function reviewTypeForDate(date) {
+    var day = planDayForDate(date);
+    if (day % 28 === 0) return 'مراجعة شهرية';
+    if (day % 7 === 0) return 'مراجعة أسبوعية';
+    return '';
+  }
+  function hasReviewForDate(date) {
+    var target = String(date || todayStr()).slice(0, 10);
+    var type = reviewTypeForDate(target);
+    if (!type) return false;
+    return db.journal.some(function (entry) {
+      return !entry.archived_at && entry.type === type &&
+        entry.date === target && (entry.space || 'وعي ذاتي') === 'وعي ذاتي';
+    });
   }
   function periodStats(from, to) {
     var tasks = db.tasks.filter(function (t) { return t.date >= from && t.date <= to && !t.archived_at; });
@@ -2087,6 +2117,7 @@
     getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, archiveLibrary: archiveLibrary, deleteLibrary: deleteLibrary,
     addCapture: addCapture, getCaptures: getCaptures, convertCapture: convertCapture,
     stats: stats, getSnapshots: getSnapshots, planDay: planDay,
+    reviewTypeForDate: reviewTypeForDate, hasReviewForDate: hasReviewForDate,
     comparison: comparison, compareRanges: compareRanges, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
     getArchive: getArchive, restoreArchived: restoreArchived,
     exportData: exportData, importData: importData, dump: dump, restore: restore, hasData: hasData, resetAll: resetAll,

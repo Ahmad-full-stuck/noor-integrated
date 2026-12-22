@@ -1303,11 +1303,11 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3 class="card-title">جلسات اليوم</h3><span class="count">${st.today.minutes} دقيقة تركيز</span></div>
+            <div class="card-head"><h3 class="card-title">جلسات اليوم</h3><span class="count">${st.today.minutes} دقيقة تركيز · ${st.today.break_minutes || 0} د استراحة</span></div>
             <div class="card-body" style="padding-top:6px">
               ${todaySessions.length ? todaySessions.map(function (x) {
                 var mlabel = x.mode === 'pomodoro' ? 'بومودورو' : (x.mode === 'countdown' ? 'تركيز' : (x.mode === 'alarm' ? 'منبه' : ((x.mode === 'short' || x.mode === 'long') ? 'استراحة' : (x.mode === 'ninety' ? 'جلسة 90' : x.mode))));
-                return `<div class="session-row"><span class="chip ${x.completed ? 'chip-proj' : 'chip-warn'}">${esc(mlabel)}</span><span>${esc(x.title || x.project_name || 'جلسة تركيز')}</span><span class="muted">${x.minutes} / ${x.planned} دقيقة</span></div>`;
+                return `<div class="session-row"><span class="chip ${x.completed ? 'chip-proj' : 'chip-warn'}">${esc(mlabel)}</span><span>${esc(x.title || x.project_name || 'جلسة تركيز')}</span><span class="muted">${sessionDurationLabel(x.actual_seconds, x.minutes)} / ${sessionDurationLabel(x.planned_seconds, x.planned)}</span></div>`;
               }).join('') : '<div class="empty-box"><strong>لا جلسات بعد اليوم</strong><p>ابدأ أول جلسة تركيز — ستُسجَّل هنا تلقائياً.</p></div>'}
             </div>
           </div>
@@ -1348,6 +1348,12 @@
     t.total = n * 60; t.left = t.total;
     renderTimer();
     updateTimerRing();
+  }
+  function sessionDurationLabel(seconds, fallbackMinutes) {
+    var total = Math.max(0, Math.round(seconds == null ? Number(fallbackMinutes || 0) * 60 : Number(seconds) || 0));
+    var minutes = Math.floor(total / 60), remainder = total % 60;
+    if (!minutes) return remainder + ' ث';
+    return minutes + ' د' + (remainder ? ' ' + remainder + ' ث' : '');
   }
   function clock(sec) { sec = Math.max(0, Math.floor(sec)); return pad2(Math.floor(sec / 60)) + ':' + pad2(sec % 60); }
   function pad2(n) { return String(n).padStart(2, '0'); }
@@ -1443,43 +1449,55 @@
   }
   function finishTimer() {
     var t = state.timer;
+    var completedMode = t.mode;
+    var completedSeconds = Math.max(0, Math.round(t.total));
     t.running = false; stopTimerTicking();
     play('done');
     toast('انتهت الجلسة');
-    if (t.mode === 'pomodoro' || t.mode === 'ninety' || t.mode === 'countdown') {
+    /* سجّل جلسات التركيز والاستراحات المكتملة بدقة؛ المنبه ليس وقت عمل أو راحة. */
+    if (completedMode !== 'alarm') {
       tryFn(function () {
         S.addSession({
-          mode: t.mode, minutes: Math.round(t.total / 60), planned: Math.round(t.total / 60),
+          mode: completedMode,
+          actual_seconds: completedSeconds, planned_seconds: completedSeconds,
+          minutes: completedSeconds / 60, planned: completedSeconds / 60,
           project_id: t.projectId, task_id: t.taskId, title: t.title, completed: 1
         });
-        if (t.mode === 'pomodoro') {
-          t.cycles++;
-          var s = S.getSettings();
-          if (t.cycles % Number(s.cycles_per_long || 4) === 0) timerMode('long'); else timerMode('short');
-        } else timerMode('pomodoro');
-        renderTimer(); updateTop();
       });
-    } else {
-      timerMode('pomodoro'); renderTimer();
     }
+    if (completedMode === 'pomodoro') {
+      t.cycles++;
+      var settings = S.getSettings();
+      if (t.cycles % Number(settings.cycles_per_long || 4) === 0) timerMode('long');
+      else timerMode('short');
+    } else {
+      timerMode('pomodoro');
+    }
+    renderTimer(); updateTop();
   }
   function timerStop() {
     var t = state.timer;
     if (!t.total || t.left === t.total) return toast('لم تبدأ الجلسة بعد', 'bad');
-    var actual = Math.max(1, Math.round((t.total - t.left) / 60));
+    if (t.mode === 'alarm') {
+      t.running = false; stopTimerTicking();
+      timerMode('pomodoro'); renderTimer(); updateTop();
+      return toast('تم إيقاف المنبه');
+    }
+    var remainingSeconds = t.running
+      ? Math.max(0, Math.round((t.endAt - Date.now()) / 1000))
+      : Math.max(0, num(t.left, 0));
+    var actualSeconds = Math.max(1, Math.round(t.total - remainingSeconds));
     tryFn(function () {
       S.addSession({
-        mode: t.mode, minutes: actual, planned: Math.round(t.total / 60),
+        mode: t.mode, actual_seconds: actualSeconds, planned_seconds: t.total,
+        minutes: actualSeconds / 60, planned: t.total / 60,
         project_id: t.projectId, task_id: t.taskId, title: t.title, completed: 0
       });
       t.running = false; stopTimerTicking();
       t.total = Number(S.getSettings().focus_min || 25) * 60; t.left = t.total; t.mode = 'pomodoro';
-      renderTimer(); updateTop(); toast('تم تسجيل الوقت الجزئي');
+      renderTimer(); updateTop(); toast('تم تسجيل الوقت الجزئي بدقته الفعلية');
     });
   }
-
-  /* ================= الإحصائيات ================= */
-  /* ================= الإحصائيات — بطاقات إحصاء المكتبة + رؤوس بطاقة الفهرس ================= */
   function cardHead(icon, title, sub, chip) {
     return '<div class="card-head"><div class="pcard-top"><span class="item-ic">' + icon + '</span><div class="item-body"><h3 class="item-title">' + title + '</h3>' + (sub ? '<div class="item-sub">' + sub + '</div>' : '') + '</div></div>' + (chip ? '<span class="chip chip-gray">' + chip + '</span>' : '') + '</div>';
   }
@@ -1516,7 +1534,7 @@
       var a = r[2].current, b = r[2].previous;
       var diff = a.pct - b.pct;
       return '<tr><td>' + r[0] + ' / ' + r[1] + '</td><td>' + a.pct + '% / ' + b.pct + '%</td>' +
-        '<td>' + a.minutes + ' / ' + b.minutes + ' د</td><td>' + (diff >= 0 ? '+' : '') + diff + '%</td></tr>';
+        '<td>' + a.minutes + ' / ' + b.minutes + ' د' + '<small class="muted" style="display:block">استراحات: ' + (a.break_minutes || 0) + ' / ' + (b.break_minutes || 0) + ' د</small></td><td>' + (diff >= 0 ? '+' : '') + diff + '%</td></tr>';
     }).join('');
     var learn = st.learning.library;
     var learnRows = Object.keys(learn).map(function (k) {
@@ -1656,7 +1674,7 @@
           <table><tr><th>القياس</th><th>القيمة</th><th>الهدف</th></tr>
             <tr><td>مهام اليوم</td><td>${st.today.done} / ${st.today.total}</td><td>${s.daily_threshold}%</td></tr>
             <tr><td>خطوات فرعية منجزة</td><td>${st.today.subs.done} / ${st.today.subs.total}</td><td>—</td></tr>
-            <tr><td>وقت اليوم</td><td>${st.today.minutes} د</td><td>${st.dailyTarget} د</td></tr>
+            <tr><td>وقت التركيز / الاستراحة</td><td>${st.today.minutes} / ${st.today.break_minutes || 0} د</td><td>${st.dailyTarget} د تركيز</td></tr>
             <tr><td>العادات / الحواجز / المكتبة</td><td>${st.habits} / ${st.barriers} / ${st.library}</td><td>—</td></tr>
             <tr><td>إجمالي المهام</td><td>${st.doneTasks} / ${st.totalTasks}</td><td>—</td></tr>
           </table>

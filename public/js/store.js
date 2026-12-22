@@ -1535,7 +1535,7 @@
     var dates = Object.create(null);
     function collect(date) {
       var value = String(date || '').slice(0, 10);
-      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value) && value < beforeDate) dates[value] = true;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value < beforeDate) dates[value] = true;
     }
     db.tasks.forEach(function (task) { if (!task.archived_at) collect(task.date); });
     db.habit_occ.forEach(function (occurrence) { collect(occurrence.date); });

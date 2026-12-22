@@ -75,8 +75,8 @@
     document.documentElement.classList.remove('noor-auth-required');
     document.body.classList.add('noor-unlocked', 'noor-local');
     if (lock) lock.hidden = true;
-    await loadScript('js/store.js?v=19');
-    await loadScript('js/app.js?v=18');
+    await loadScript('js/store.js?v=20');
+    await loadScript('js/app.js?v=19');
     global.NOOR_APP_READY = true;
     state.booted = true;
     return true;

@@ -122,7 +122,10 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
     }
 
     const traversal = await fetch(base + '/%2e%2e/server.js');
-    assert.equal(traversal.status, 404);,    const traversalBody = await traversal.text();,    assert.equal(traversalBody.includes("require('node:"), false);,    assert.ok(fs.existsSync(databasePath));
+    assert.equal(traversal.status, 404);
+    const traversalBody = await traversal.text();
+    assert.equal(traversalBody.includes("require('node:"), false);
+    assert.ok(fs.existsSync(databasePath));
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');

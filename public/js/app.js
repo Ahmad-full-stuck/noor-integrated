@@ -1066,7 +1066,7 @@
       '<div class="grid grid-2"><div class="field"><label>النوع</label><select class="input" id="p-type">' +
         types.map(function (t) { return '<option' + (p && p.type === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>الهدف</label><select class="input" id="p-goal"><option value="">بدون هدف</option>' +
-        goals.map(function (g) { return '<option value="' + g.id + '"' + (p && p.goal_id === g.id ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
+        goals.map(function (g) { return '<option value="' + esc(g.id) + '"' + (p && p.goal_id === g.id ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="field"><label>ملاحظات المشروع نفسه</label><textarea class="input" id="p-notes" rows="3">' + esc(p ? p.notes : '') + '</textarea></div>' +
       projectDaysPicker(p ? p.days : '') +
       '<div class="grid grid-2"><div class="field"><label>تاريخ بداية المشروع</label><input class="input" type="date" id="p-start" value="' + esc(p ? (p.start_date || S.todayStr()) : S.todayStr()) + '"></div><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div></div>' +

@@ -1671,23 +1671,28 @@
     var types = ['يومية','مشاعر','قرار','فكرة','معرفة','مراجعة أسبوعية','مراجعة شهرية','التقاط'];
     var spaces = ['وعي ذاتي','تجميع معرفة','مشاريع'];
     var entries = S.getJournal(state.journalFilter, state.journalSpace);
+    var today = S.todayStr();
     var planDay = S.planDay();
     var journalDone = S.daily().tasks.some(function (t) { return t.source === 'journal' && t.done; });
-    var monthly = planDay % 28 === 0;
-    var weekly = planDay % 7 === 0;
+    var reviewType = S.reviewTypeForDate(today);
+    var reviewSaved = reviewType && S.hasReviewForDate(today);
     var html = '<div class="page-head"><div><h2 class="page-title">التدوين الشامل</h2>' +
       '<p class="page-sub">مساحة الوعي الذاتي وتجميع المعرفة ومساحة المشاريع.</p></div>' +
       '<div><button class="btn btn-ghost" onclick="NoorApp.openCaptureList()">الالتقاطات</button> ' +
       '<button class="btn" onclick="NoorApp.openJournal(\'يومية\',\'وعي ذاتي\')">+ تدوينة</button></div></div>';
 
-    if (journalDone && (monthly || weekly)) {
-      html += '<div class="review-banner"><div><strong>' + (monthly ? 'راجع شهرك وقيم نفسك' : 'راجع أسبوعك') + ' — يوم الخطة ' + planDay + '</strong>' +
-        '<p>راجع الإنجازات والمشاريع والأرقام والأفكار والعقبات، وسجل ما تريد تغييره في الفترة القادمة.</p></div>' +
-        '<button class="btn" onclick="NoorApp.openJournal(\'' + (monthly ? 'مراجعة شهرية' : 'مراجعة أسبوعية') + '\',\'وعي ذاتي\')">اكتب المراجعة</button></div>';
-    } else if (!journalDone) {
-      html += '<div class="review-banner"><div><strong>مهمة اليوميات معلقة</strong>' +
-        '<p>أنجز مهمة كتابة يوميات اليوم في صفحة اليوم ليظهر زر المراجعة الدورية في موعده.</p></div>' +
-        '<button class="btn btn-ghost" onclick="NoorApp.go(\'today\')">اذهب إلى اليوم</button></div>';
+    if (reviewType && !journalDone) {
+      html += '<div class="review-banner"><div><strong>مراجعتك الدورية جاهزة بعد يوميات اليوم</strong>' +
+        '<p>اليوم ' + planDay + ' من الخطة. أكمل يومياتك أولاً، ثم ستظهر مراجعة ' + (reviewType === 'مراجعة شهرية' ? 'الدورة الشهرية ذات 28 يوماً' : 'الأسبوع') + ' هنا.</p></div>' +
+        '<button class="btn btn-ghost" onclick="NoorApp.go(\'today\')">اذهب إلى مهام اليوم</button></div>';
+    } else if (reviewType && journalDone && !reviewSaved) {
+      html += '<div class="review-banner"><div><strong>' + (reviewType === 'مراجعة شهرية' ? 'راجع شهرك وقيم نفسك' : 'راجع أسبوعك') + ' — يوم الخطة ' + planDay + '</strong>' +
+        '<p>راجع الإنجازات والمشاريع والنتائج والأفكار والعقبات، ثم حدد ما تريد تطويره في الفترة التالية.</p></div>' +
+        '<button class="btn" onclick="NoorApp.openJournal(\'' + reviewType + '\',\'وعي ذاتي\')">ابدأ المراجعة</button></div>';
+    } else if (reviewType && journalDone && reviewSaved) {
+      html += '<div class="review-banner review-banner--done"><div><strong>اكتملت مراجعة هذه الفترة</strong>' +
+        '<p>حُفظت كمعلومة أصلية في اليوميات، ويمكنك الرجوع إليها من سجل المراجعات.</p></div>' +
+        '<button class="btn btn-ghost" onclick="NoorApp.filterJournal(\'' + reviewType + '\')">عرض المراجعة المحفوظة</button></div>';
     }
 
     html += '<div class="grid grid-3" style="margin-bottom:20px">' +
@@ -1710,12 +1715,12 @@
       '</div>';
 
     html += '<div class="filter-bar"><button class="' + (!state.journalSpace ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'\')">كل المساحات</button>' +
-      spaces.map(function (s) {
-        return '<button class="' + (state.journalSpace === s ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'' + s + '\')">' + s + '</button>';
+      spaces.map(function (space) {
+        return '<button class="' + (state.journalSpace === space ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'' + space + '\')">' + space + '</button>';
       }).join('') + '</div>';
     html += '<div class="filter-bar"><button class="' + (!state.journalFilter ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'\')">الكل</button>' +
-      types.map(function (t) {
-        return '<button class="' + (state.journalFilter === t ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'' + t + '\')">' + t + '</button>';
+      types.map(function (type) {
+        return '<button class="' + (state.journalFilter === type ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'' + type + '\')">' + type + '</button>';
       }).join('') + '</div>';
 
     html += entries.length ? entries.map(function (j) {
@@ -1725,9 +1730,9 @@
       }) : [];
       var relatedHtml = relatedRecords.length ? '<div class="journal-linked-records"><strong>سجلات مرتبطة بهذا اليوم</strong>' +
         relatedRecords.map(function (record) {
-          return '<button class="journal-linked-record" onclick="NoorApp.filterJournal(\'' + esc(record.type) + '\')"><span class="chip">' + esc(record.type) + '</span><span>' + esc(record.title || record.type) + '</span><small>سجل أصلي مرتبط بالتاريخ نفسه</small></button>';
+          return '<button class="journal-linked-record" onclick="NoorApp.filterJournal(\'' + esc(record.type) + '\')"><span class="chip">' + esc(record.type) + '</span><span>' + esc(record.title || record.type) + '</span><small>السجل الأصلي محفوظ في قسمه</small></button>';
         }).join('') + '</div>' : '';
-      return '<div class="card"><div class="card-head"><span class="card-title">' + esc(j.title || j.type) + '</span>' +
+      return '<div class="card journal-entry"><div class="card-head"><span class="card-title">' + esc(j.title || j.type) + '</span>' +
         '<span class="chip">' + esc(j.type) + '</span></div><div class="card-body">' +
         '<div class="muted">' + esc(S.fmtDateAr(j.date)) + (j.space ? ' — ' + esc(j.space) : '') +
           (j.mood ? ' — المزاج: ' + esc(j.mood) : '') +
@@ -1735,38 +1740,71 @@
         (j.tags ? '<div class="meta-line" style="margin-top:6px">' + String(j.tags).split(',').map(function (x) {
           return '<span class="chip chip-auto">' + esc(x.trim()) + '</span>';
         }).join('') + '</div>' : '') +
-        '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' + relatedHtml +
-        '<div style="margin-top:12px"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
+        '<p class="journal-entry__body">' + nl2br(j.body) + '</p>' + relatedHtml +
+        '<div class="journal-entry__actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
         '</div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد تدوينات</strong><p>سجل يومك، مشاعرك، قراراتك، وأفكارك.</p></div>';
     $('#content').innerHTML = html;
   }
   function openJournal(preset, space) {
     var types = ['يومية','مشاعر','قرار','فكرة','معرفة','مراجعة أسبوعية','مراجعة شهرية'];
-    openModal('تدوينة جديدة',
-      '<div class="grid grid-2"><div class="field"><label>النوع</label><select class="input" id="j-type">' +
-        types.map(function (t) { return '<option' + (preset === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>التاريخ</label><input class="input" type="date" id="j-date" value="' + S.todayStr() + '"></div></div>' +
-      '<div class="field"><label>المساحة</label><select class="input" id="j-space">' +
-        ['وعي ذاتي','تجميع معرفة','مشاريع'].map(function (s) {
-          return '<option' + ((space || 'وعي ذاتي') === s ? ' selected' : '') + '>' + s + '</option>';
-        }).join('') + '</select></div>' +
-      '<div class="field"><label>العنوان</label><input class="input" id="j-title"></div>' +
-      '<div class="field"><label>المزاج (اختياري)</label><input class="input" id="j-mood"></div>' +
-      '<div class="field"><label>الوسوم (افصل بفاصلة)</label><input class="input" id="j-tags" placeholder="عمل، تعلم، صحة"></div>' +
-      '<div class="field"><label>المحتوى</label><textarea class="input" id="j-body" rows="8"></textarea></div>' +
+    var isReview = preset === 'مراجعة أسبوعية' || preset === 'مراجعة شهرية';
+    var prompts = [
+      'ما أهم ما أنجزته خلال الفترة؟',
+      'كيف كان تقدمك في الأهداف والمشاريع والمهام؟',
+      'ماذا تقول الأرقام والإحصائيات عن أدائك؟',
+      'ما الأفكار أو المعلومات أو الدروس التي اكتسبتها؟',
+      'ما المشكلات والعقبات التي واجهتك؟',
+      'ما أوجه القصور في خطتك أو طريقة تنفيذك؟',
+      'ما الذي يحتاج إلى إعادة تنظيم أو تعديل؟',
+      'كيف يمكن تحسين نظام نور وطريقة استخدامك له؟',
+      'ما القرارات والتغييرات التي ستطبقها في الفترة القادمة؟',
+      'ملاحظات حرة أو أمور تريد العودة إليها لاحقاً.'
+    ];
+    var reviewFields = isReview ? '<div class="review-form-intro"><strong>' +
+      (preset === 'مراجعة شهرية' ? 'مراجعة دورة 28 يوماً' : 'مراجعة أسبوعية') +
+      '</strong><p>اكتب ما تراه مهماً. يمكنك ترك أي سؤال دون إجابة؛ تُحفظ المراجعة كلها كسجل واحد داخل اليوميات.</p></div>' +
+      '<div class="review-form-grid">' + prompts.map(function (prompt, i) {
+        return '<div class="field review-prompt"><label for="review-answer-' + i + '">' +
+          '<span class="review-prompt__number">' + String(i + 1).padStart(2, '0') + '</span>' + esc(prompt) +
+          '</label><textarea class="input" id="review-answer-' + i + '" data-review-answer data-review-prompt="' + esc(prompt) +
+          '" rows="3" placeholder="اكتب ملاحظاتك هنا..."></textarea></div>';
+      }).join('') + '</div>' : '<div class="field"><label>المحتوى</label><textarea class="input" id="j-body" rows="8"></textarea></div>';
+    openModal(isReview ? 'مراجعة دورية' : 'تدوينة جديدة',
+      '<div class="grid grid-2"><div class="field"><label>النوع</label><select class="input" id="j-type" ' + (isReview ? 'disabled' : '') + '>' +
+      types.map(function (t) { return '<option' + (preset === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>التاريخ</label><input class="input" type="date" id="j-date" value="' + S.todayStr() + '"' + (isReview ? 'readonly' : '') + '></div></div>' +
+      '<div class="field"><label>المساحة</label><select class="input" id="j-space" ' + (isReview ? 'disabled' : '') + '>' +
+      ['وعي ذاتي','تجميع معرفة','مشاريع'].map(function (item) {
+        return '<option' + ((space || 'وعي ذاتي') === item ? ' selected' : '') + '>' + item + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="field"><label>العنوان</label><input class="input" id="j-title" value="' + (isReview ? esc(preset) : '') + '"></div>' +
+      (isReview ? '' : '<div class="field"><label>المزاج (اختياري)</label><input class="input" id="j-mood"></div>' +
+        '<div class="field"><label>الوسوم (افصل بفاصلة)</label><input class="input" id="j-tags" placeholder="عمل، تعلم، صحة"></div>') +
+      reviewFields +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveJournal()">حفظ</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveJournal() {
-    var body = $('#j-body').value.trim();
-    if (!body) return toast('اكتب المحتوى', 'bad');
+    var type = $('#j-type').value;
+    var reviewAnswers = $$('[data-review-answer]');
+    var body = reviewAnswers.length
+      ? reviewAnswers.map(function (field) {
+          var answer = field.value.trim();
+          return answer ? '**' + field.getAttribute('data-review-prompt') + '**\n' + answer : '';
+        }).filter(Boolean).join('\n\n')
+      : ($('#j-body') ? $('#j-body').value.trim() : '');
+    if (!body) return toast(reviewAnswers.length ? 'اكتب إجابة واحدة على الأقل' : 'اكتب المحتوى', 'bad');
     tryFn(function () {
       S.addJournal({
-        type: $('#j-type').value, date: $('#j-date').value, title: $('#j-title').value.trim(),
-        mood: $('#j-mood').value.trim(), tags: $('#j-tags').value, body: body,
-        space: $('#j-space').value
+        type: type, date: $('#j-date').value || S.todayStr(), title: $('#j-title').value.trim(),
+        mood: $('#j-mood') ? $('#j-mood').value.trim() : '',
+        tags: $('#j-tags') ? $('#j-tags').value : '',
+        body: body, space: $('#j-space').value,
+        period_day: type === 'مراجعة أسبوعية' || type === 'مراجعة شهرية' ? S.planDay() : null
       });
-      closeModal(); renderJournal();
+      closeModal();
+      renderJournal();
+      if (reviewAnswers.length) toast('حُفظت المراجعة ضمن يومياتك');
     });
   }
   function filterJournal(type) { state.journalFilter = type; renderJournal(); }

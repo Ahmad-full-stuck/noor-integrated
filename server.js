@@ -30,7 +30,12 @@ const { DatabaseSync } = require('node:sqlite');
 const ROOT = path.join(__dirname, 'public');
 const DB_PATH = process.env.NOOR_DB ? path.resolve(process.env.NOOR_DB) : path.join(__dirname, 'noor.db');
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = String(process.env.HOST || '127.0.0.1').trim().toLowerCase();
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+if (!LOOPBACK_HOSTS.has(HOST)) {
+  console.error('✗ لأمان بيانات نور، يعمل الخادم على جهازك فقط (127.0.0.1 أو ::1). لا تسمح بربطه بعنوان شبكي عام.');
+  process.exit(1);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -84,16 +89,22 @@ function readBody(req, limitBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on('data', (c) => {
-      size += c.length;
+    let tooLarge = false;
+    req.on('data', (chunk) => {
+      if (tooLarge) return; // Drain the request without retaining any more bytes.
+      size += chunk.length;
       if (limitBytes && size > limitBytes) {
-        reject(new Error('الحمولة كبيرة جداً'));
-        req.destroy();
+        tooLarge = true;
+        chunks.length = 0;
         return;
       }
-      chunks.push(c);
+      chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => {
+      if (tooLarge) return reject(new Error('الحمولة كبيرة جداً'));
+      resolve(Buffer.concat(chunks));
+    });
+    req.on('aborted', () => reject(new Error('تم إلغاء الطلب')));
     req.on('error', reject);
   });
 }
@@ -153,15 +164,23 @@ async function handleApi(req, res, url) {
     const savedAt = new Date().toISOString();
     const json = JSON.stringify(body);
     const counts = countsOf(body.data);
-    setKV('snapshot_latest', json);
-    setKV('snapshot_meta', JSON.stringify({
-      exists: true, saved_at: savedAt, exported_at: body.exported_at || null,
-      bytes: Buffer.byteLength(json, 'utf8'), counts: counts
-    }));
-    db.prepare('INSERT INTO snapshot_history (saved_at, bytes, counts) VALUES (?, ?, ?)')
-      .run(savedAt, Buffer.byteLength(json, 'utf8'), JSON.stringify(counts));
-    /* الاحتفاظ بآخر 200 عملية حفظ فقط */
-    db.exec('DELETE FROM snapshot_history WHERE id NOT IN (SELECT id FROM snapshot_history ORDER BY id DESC LIMIT 200)');
+    const bytes = Buffer.byteLength(json, 'utf8');
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      setKV('snapshot_latest', json);
+      setKV('snapshot_meta', JSON.stringify({
+        exists: true, saved_at: savedAt, exported_at: body.exported_at || null,
+        bytes: bytes, counts: counts
+      }));
+      db.prepare('INSERT INTO snapshot_history (saved_at, bytes, counts) VALUES (?, ?, ?)')
+        .run(savedAt, bytes, JSON.stringify(counts));
+      /* الاحتفاظ بآخر 200 عملية حفظ فقط */
+      db.exec('DELETE FROM snapshot_history WHERE id NOT IN (SELECT id FROM snapshot_history ORDER BY id DESC LIMIT 200)');
+      db.exec('COMMIT');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch (_) {}
+      throw error;
+    }
     return sendJSON(res, 200, { ok: true, saved_at: savedAt, counts: counts });
   }
 
@@ -239,12 +258,17 @@ server.listen(PORT, HOST, () => {
   console.log('  قاعدة البيانات: ' + DB_PATH + '\n');
 });
 
-function shutdown(signal) {
+function shutdown(signal, exitCode) {
+  const code = Number.isInteger(exitCode) ? exitCode : 0;
   console.log('\n  جارٍ الإيقاف (' + signal + ')...');
-  try { db.close(); } catch (_) {}
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 800);
+  try { server.close(() => { try { db.close(); } catch (_) {} process.exit(code); }); }
+  catch (_) { try { db.close(); } catch (_) {} process.exit(code); }
+  const forceExit = setTimeout(() => process.exit(code), 800);
+  if (typeof forceExit.unref === 'function') forceExit.unref();
 }
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException', (e) => { console.error('خطأ غير متوقع:', (e && e.stack) || e); });
+process.on('SIGINT', () => shutdown('SIGINT', 0));
+process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+process.on('uncaughtException', (e) => {
+  console.error('خطأ غير متوقع — إيقاف آمن للخادم:', (e && e.stack) || e);
+  shutdown('UNCAUGHT_EXCEPTION', 1);
+});

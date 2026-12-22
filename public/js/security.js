@@ -26,6 +26,7 @@
 
   function decode64(value) {
     var s = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s) || s.length % 4 === 1) throw new Error('invalid_base64');
     while (s.length % 4) s += '=';
     var bin = atob(s), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -37,7 +38,7 @@
   }
 
   function hexToBytes(text) {
-    if (typeof text !== 'string' || !/^(?:[a-f0-9]{2})+$/i.test(text)) throw new Error('invalid_salt');
+    if (typeof text !== 'string' || !/^[a-f0-9]{32}$/i.test(text)) throw new Error('invalid_salt');
     var bytes = new Uint8Array(text.length / 2);
     for (var i = 0; i < bytes.length; i++) bytes[i] = parseInt(text.slice(i * 2, i * 2 + 2), 16);
     return bytes;
@@ -76,8 +77,10 @@
 
   async function unwrapKey(password, saltHex, wrapped) {
     var wrappingKey = await derivePasswordKey(password, saltHex);
+    var wrapIv = decode64(wrapped.iv);
+    if (wrapIv.length !== 12) throw new Error('invalid_iv');
     var raw = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: decode64(wrapped.iv) },
+      { name: 'AES-GCM', iv: wrapIv },
       wrappingKey,
       decode64(wrapped.ciphertext)
     );
@@ -99,7 +102,9 @@
 
   async function decryptBytes(iv, bytes) {
     if (!dataKey) throw new Error('vault_locked');
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: decode64(iv) }, dataKey, bytes);
+    var ivBytes = decode64(iv);
+    if (ivBytes.length !== 12) throw new Error('invalid_iv');
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, dataKey, bytes);
   }
 
   async function encryptPayload(value) {
@@ -115,13 +120,24 @@
   }
 
   function actualGet(key) {
-    try { return native.get.call(root.localStorage, key); } catch (_) { return null; }
+    try {
+      var getter = native.get || (root.localStorage && root.localStorage.getItem);
+      return typeof getter === 'function' ? getter.call(root.localStorage, key) : null;
+    } catch (_) { return null; }
   }
   function actualSet(key, value) {
-    try { native.set.call(root.localStorage, key, String(value)); return true; } catch (_) { return false; }
+    try {
+      var setter = native.set || (root.localStorage && root.localStorage.setItem);
+      if (typeof setter !== 'function') return false;
+      setter.call(root.localStorage, key, String(value));
+      return true;
+    } catch (_) { return false; }
   }
   function actualRemove(key) {
-    try { native.remove.call(root.localStorage, key); } catch (_) {}
+    try {
+      var remover = native.remove || (root.localStorage && root.localStorage.removeItem);
+      if (typeof remover === 'function') remover.call(root.localStorage, key);
+    } catch (_) {}
   }
 
   function installEphemeralStorage(options) {
@@ -224,17 +240,28 @@
   }
 
   function rememberEncrypted(envelope, nextRevision, pending) {
-    revision = Number.isSafeInteger(Number(nextRevision)) ? Number(nextRevision) : revision;
+    var previousRevision = revision;
+    var next = Number.isSafeInteger(Number(nextRevision)) && Number(nextRevision) >= 0
+      ? Number(nextRevision) : revision;
     var record = {
       format: 'noor-local-cache-v1',
       email: accountEmail,
-      revision: revision,
+      revision: next,
       pending: !!pending,
       saved_at: new Date().toISOString(),
       payload: envelope
     };
-    actualSet(CACHE_KEY, JSON.stringify(record));
-    saveVaultMeta();
+    if (!actualSet(CACHE_KEY, JSON.stringify(record))) {
+      throw new Error('encrypted_cache_write_failed');
+    }
+    revision = next;
+    if (!saveVaultMeta()) {
+      revision = previousRevision;
+      throw new Error('vault_metadata_write_failed');
+    }
+    /* Keep old plaintext backups only until an authenticated encrypted copy is durable. */
+    purgeLegacyPlaintext();
+    return true;
   }
 
   function backupEncryptedCache() {
@@ -248,7 +275,9 @@
     try {
       var record = JSON.parse(raw || 'null');
       if (!record || record.format !== 'noor-local-cache-v1' || record.email !== accountEmail) return null;
-      return { revision: Number(record.revision || 0), pending: !!record.pending, saved_at: record.saved_at || null };
+      var cachedRevision = Number(record.revision);
+      if (!Number.isSafeInteger(cachedRevision) || cachedRevision < 0) return null;
+      return { revision: cachedRevision, pending: !!record.pending, saved_at: record.saved_at || null };
     } catch (_) { return null; }
   }
 
@@ -258,15 +287,17 @@
     try {
       var record = JSON.parse(raw);
       if (!record || record.format !== 'noor-local-cache-v1' || !record.payload || record.email !== accountEmail) return null;
+      var cachedRevision = Number(record.revision);
+      if (!Number.isSafeInteger(cachedRevision) || cachedRevision < 0) return null;
       var snapshot = await decryptPayload(record.payload);
-      revision = Number(record.revision || 0);
+      revision = cachedRevision;
       return snapshot;
     } catch (_) { return null; }
   }
 
   function saveVaultMeta() {
-    if (!accountEmail || !wrapSalt || !wrappedKey) return;
-    actualSet(META_KEY, JSON.stringify({
+    if (!accountEmail || !wrapSalt || !wrappedKey) return false;
+    return actualSet(META_KEY, JSON.stringify({
       format: 'noor-vault-meta-v1',
       email: accountEmail,
       wrap_salt: wrapSalt,
@@ -304,8 +335,15 @@
   }
 
   function activate(key, email, salt, wrapped, nextRevision, isOnline) {
+    var nextEmail = String(email || '').toLowerCase();
+    var previousMeta = getVaultMeta();
+    if (previousMeta && previousMeta.email &&
+        String(previousMeta.email).toLowerCase() !== nextEmail) {
+      /* Never import a previous account's plaintext browser data into a different vault. */
+      discardLegacyPlaintext();
+    }
     dataKey = key;
-    accountEmail = String(email || '').toLowerCase();
+    accountEmail = nextEmail;
     wrapSalt = String(salt || '');
     wrappedKey = wrapped;
     revision = Number.isSafeInteger(Number(nextRevision)) ? Number(nextRevision) : 0;
@@ -410,6 +448,11 @@
       }
       keys.forEach(actualRemove);
     } catch (_) {}
+  }
+
+  function discardLegacyPlaintext() {
+    volatile.clear();
+    purgeLegacyPlaintext();
   }
 
   function getRevision() { return revision; }

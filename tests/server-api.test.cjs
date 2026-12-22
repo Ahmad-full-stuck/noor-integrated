@@ -1,0 +1,139 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+
+const serverPath = path.join(__dirname, '..', 'server.js');
+
+async function unusedLoopbackPort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+async function waitForServer(child, url) {
+  const deadline = Date.now() + 10000;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error('Server exited during startup with code ' + child.exitCode);
+    }
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
+      if (response.ok) return response;
+      lastError = new Error('Health response: ' + response.status);
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw lastError || new Error('Server startup timed out');
+}
+
+test('local HTTP API protects writes and durably restores a committed SQLite snapshot', { timeout: 20000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'noor-api-integration-'));
+  const port = await unusedLoopbackPort();
+  const base = 'http://127.0.0.1:' + port;
+  const databasePath = path.join(directory, 'noor-test.db');
+  const child = spawn(process.execPath, [serverPath], {
+    cwd: directory,
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      NOOR_DB: databasePath
+    },
+    stdio: 'ignore'
+  });
+
+  try {
+    const health = await waitForServer(child, base + '/api/health');
+    assert.deepEqual(await health.json(), { ok: true, db: 'connected' });
+
+    const missing = await fetch(base + '/api/sync');
+    assert.equal(missing.status, 404);
+
+    const unauthorized = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app: 'noor' })
+    });
+    assert.equal(unauthorized.status, 403);
+
+    const malformed = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      body: '{not-json'
+    });
+    assert.equal(malformed.status, 400);
+
+    const invalidSnapshot = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      body: JSON.stringify({ app: 'other', data: {} })
+    });
+    assert.equal(invalidSnapshot.status, 400);
+
+    const snapshot = {
+      app: 'noor',
+      version: 3,
+      exported_at: '2026-12-23T00:00:00.000Z',
+      data: {
+        settings: { plan_start: '2026-12-01' },
+        tasks: [{ id: 'task-1', title: 'اختبار حفظ' }],
+        projects: []
+      }
+    };
+    const written = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      body: JSON.stringify(snapshot)
+    });
+    assert.equal(written.status, 200);
+    const writeResult = await written.json();
+    assert.equal(writeResult.ok, true);
+    assert.equal(writeResult.counts.tasks, 1);
+    assert.equal(writeResult.counts.projects, 0);
+
+    const restored = await fetch(base + '/api/sync');
+    assert.equal(restored.status, 200);
+    assert.deepEqual(await restored.json(), snapshot);
+
+    const infoResponse = await fetch(base + '/api/sync/info');
+    const info = await infoResponse.json();
+    assert.equal(info.exists, true);
+    assert.equal(info.db_ok, true);
+    assert.equal(info.saves, 1);
+    assert.equal(info.counts.tasks, 1);
+
+    for (const blockedPath of ['/noor.db', '/server.js', '/package.json', '/README.md']) {
+      const blocked = await fetch(base + blockedPath);
+      assert.equal(blocked.status, 404, blockedPath + ' must not be publicly served');
+    }
+
+    const traversal = await fetch(base + '/%2e%2e/server.js');
+    assert.equal(traversal.status, 404);
+    const traversalBody = await traversal.text();
+    assert.equal(traversalBody.includes("require('node:"), false);
+    assert.ok(fs.existsSync(databasePath));
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([
+        new Promise(resolve => child.once('exit', resolve)),
+        new Promise(resolve => setTimeout(resolve, 1500))
+      ]);
+    }
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

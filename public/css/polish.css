@@ -530,8 +530,10 @@ input[type="email"], input[type="password"], textarea, select {
 .goal-time-axis {
   position: relative;
   display: block;
+  width: calc(100% - 260px);
   height: 34px;
-  margin-inline-start: 260px;
+  margin-inline-start: 0;
+  margin-inline-end: 260px;
   margin-bottom: 5px;
   padding: 0;
   border: 0;

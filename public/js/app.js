@@ -175,13 +175,16 @@
         }).join('') + '</div></div>';
     }
 
+    var pendingTasks = d.tasks.filter(function (task) { return !task.done; });
+    var completedTasks = d.tasks.filter(function (task) { return !!task.done; });
     html += '<div class="task-list" id="task-list">';
-    if (!d.tasks.length) {
-      html += '<div class="empty-box"><strong>لا توجد مهام اليوم</strong><p>أضف مهمة أو أنشئ مشروعًا بمهام متكررة لتظهر هنا تلقائيًا.</p></div>';
+    if (!pendingTasks.length) {
+      html += '<div class="empty-box"><strong>' + (completedTasks.length ? 'أنهيت مهام اليوم' : 'لا توجد مهام اليوم') + '</strong><p>' +
+        (completedTasks.length ? 'لم يتبق شيء في قائمة التنفيذ. يمكنك مراجعة ما أنجزته أسفل الصفحة.' : 'أضف مهمة أو أنشئ مشروعًا بمهام متكررة لتظهر هنا تلقائيًا.') + '</p></div>';
     } else {
-      d.tasks.forEach(function (t) {
-        html += '<div class="task ' + (t.done ? 'is-done' : '') + '" data-id="' + esc(t.id) + '">' +
-          '<button class="task-check" title="إتمام المهمة" onclick="NoorApp.toggleTask(\'' + esc(t.id) + '\',' + (!t.done) + ')"></button>' +
+      pendingTasks.forEach(function (t) {
+        html += '<div class="task" data-id="' + esc(t.id) + '">' +
+          '<button class="task-check" title="إتمام المهمة" onclick="NoorApp.toggleTask(\'' + esc(t.id) + '\',true)"></button>' +
           '<div class="task-main" onclick="NoorApp.openTask(\'' + esc(t.id) + '\')">' +
             '<div class="task-title">' + esc(t.title) + '</div>' +
             (t.desc ? '<div class="task-desc">' + nl2br(t.desc) + '</div>' : '') +
@@ -198,16 +201,10 @@
               (t.subs_mode === 'sequence' && t.subs.length > 1 ? '<span class="chip">خطوات متسلسلة</span>' : '') +
               (t.project_repeat && t.project_repeat.required > 1 ? '<span class="chip chip-auto">تكرار: ' + t.project_repeat.done + ' / ' + t.project_repeat.required + '</span>' : (t.need > 1 ? '<span class="chip chip-auto">تكرار: ' + t.done_count + ' / ' + t.need + '</span>' : '')) +
             '</div>' +
-            (t.subs && t.subs.length ? '<div class="subtasks">' + t.subs.map(function (s) {
-              return '<div class="subtask-line ' + (s.done ? 'done' : '') + (s.locked ? ' locked' : '') + '">' +
-                '<button onclick="event.stopPropagation(); NoorApp.toggleSubtask(\'' + esc(t.id) + '\',\'' + esc(s.id) + '\',' + (!s.done) + ')" title="تبديل"></button>' +
-                '<span>' + esc(s.title) + '</span>' +
-                (s.optional ? '<span class="chip">اختياري</span>' : '') +
-                (s.source ? '<span class="chip chip-auto">' + esc(s.source) + '</span>' : '') + '</div>';
-            }).join('') + '</div>' : '') +
+            (t.subs && t.subs.length ? renderDailySubtasks(t.id, t.subs, 0) : '') +
             '</div>' +
           '<div class="task-actions">' +
-            (t.need > 1 && !t.done ? '<button class="btn btn-sm" onclick="NoorApp.repeatTask(\'' + esc(t.id) + '\')" title="تسجيل تكرار">مرة</button>' : '') +
+            (t.need > 1 ? '<button class="btn btn-sm" onclick="NoorApp.repeatTask(\'' + esc(t.id) + '\')" title="تسجيل تكرار">مرة</button>' : '') +
             '<button class="icon-btn" onclick="NoorApp.openTask(\'' + esc(t.id) + '\')" title="تعديل">✎</button>' +
             '<button class="icon-btn danger" onclick="NoorApp.archiveTask(\'' + esc(t.id) + '\')" title="أرشفة">✕</button>' +
             '<span class="grip" draggable="true" title="ترتيب"><i></i><i></i><i></i><i></i><i></i><i></i></span>' +
@@ -215,6 +212,17 @@
       });
     }
     html += '</div>';
+    if (completedTasks.length) {
+      html += '<details class="completed-day"><summary><span>منجزات اليوم</span><span class="completed-day__count">' +
+        completedTasks.length + ' منجزة</span></summary><div class="completed-day__list">';
+      completedTasks.forEach(function (task) {
+        html += '<div class="completed-day__row"><span class="completed-day__mark">✓</span>' +
+          '<div class="completed-day__main"><strong>' + esc(task.title) + '</strong>' +
+          (task.project_name ? '<small>' + esc(task.project_name) + '</small>' : '') + '</div>' +
+          '<button class="btn btn-sm btn-ghost" onclick="NoorApp.toggleTask(\'' + esc(task.id) + '\',false)" title="إعادة المهمة إلى قائمة اليوم">تراجع</button></div>';
+      });
+      html += '</div></details>';
+    }
     $('#content').innerHTML = html;
     bindDnD();
   }
@@ -250,6 +258,102 @@
     });
   }
 
+  function subtaskEditorRow(item, index, scope, level) {
+    item = item || {};
+    scope = scope || 'task';
+    level = level || 0;
+    var children = Array.isArray(item.children) ? item.children : [];
+    return '<div class="noor-subtask-editor-row" data-subtask-row data-subtask-level="' + level + '" data-subtask-id="' + esc(item.id || '') + '">' +
+      '<div class="noor-subtask-editor-head"><span class="noor-subtask-order">' + (index + 1) + '</span>' +
+      '<input class="input" data-subtask-title value="' + esc(item.title || '') + '" placeholder="عنوان الخطوة">' +
+      '<button type="button" class="icon-btn danger" onclick="NoorApp.removeNestedSubtaskRow(this,\'' + scope + '\')" title="حذف الخطوة">✕</button></div>' +
+      '<textarea class="input" data-subtask-desc rows="2" placeholder="تفاصيل الخطوة وملاحظاتها">' + esc(item.desc || '') + '</textarea>' +
+      '<input class="input" data-subtask-source value="' + esc(item.source || '') + '" placeholder="مصدر أو مرجع (اختياري)">' +
+      '<div class="noor-subtask-editor-options"><label><input type="checkbox" data-subtask-required ' + (item.required === false || item.optional ? '' : 'checked') + '> مطلوبة</label>' +
+      '<label><input type="checkbox" data-subtask-done ' + (item.done ? 'checked' : '') + '> منجزة</label>' +
+      '<label>تنفيذ الخطوات داخلها <select class="input" data-subtask-children-mode><option value="sequence" ' + (item.children_mode !== 'parallel' ? 'selected' : '') + '>متسلسل</option><option value="parallel" ' + (item.children_mode === 'parallel' ? 'selected' : '') + '>مستقل</option></select></label></div>' +
+      '<div class="noor-subtask-editor-children" data-subtask-children>' +
+        children.map(function (child, i) { return subtaskEditorRow(child, i, scope, level + 1); }).join('') +
+      '</div><button type="button" class="btn btn-xs btn-ghost noor-subtask-add-child" onclick="NoorApp.addNestedSubtaskRow(this,\'' + scope + '\')">+ خطوة داخلها</button></div>';
+  }
+  function subtaskEditorRoot(scope) {
+    return scope === 'project' ? '#pt-subtasks-list' : '#t-subtasks-list';
+  }
+  function renumberNestedSubtasks(scope) {
+    var root = $(subtaskEditorRoot(scope));
+    if (!root) return;
+    function walk(box, depth) {
+      if (!box) return;
+      Array.prototype.slice.call(box.children).filter(function (row) { return row.hasAttribute('data-subtask-row'); }).forEach(function (row, index) {
+        row.dataset.subtaskLevel = String(depth);
+        var label = row.querySelector(':scope > .noor-subtask-editor-head .noor-subtask-order');
+        if (label) label.textContent = String(index + 1);
+        walk(row.querySelector(':scope > [data-subtask-children]'), depth + 1);
+      });
+    }
+    walk(root, 0);
+  }
+  function addNestedSubtaskRow(button, scope) {
+    var parent = button && button.closest('[data-subtask-row]');
+    var box = parent ? parent.querySelector(':scope > [data-subtask-children]') : $(subtaskEditorRoot(scope));
+    if (!box) return;
+    var rows = Array.prototype.slice.call(box.children).filter(function (row) { return row.hasAttribute('data-subtask-row'); });
+    box.insertAdjacentHTML('beforeend', subtaskEditorRow(null, rows.length, scope, parent ? Number(parent.dataset.subtaskLevel || 0) + 1 : 0));
+    renumberNestedSubtasks(scope);
+  }
+  function removeNestedSubtaskRow(button, scope) {
+    var row = button && button.closest('[data-subtask-row]');
+    if (row) row.remove();
+    renumberNestedSubtasks(scope);
+  }
+  function collectNestedSubtasks(box) {
+    if (!box) return [];
+    return Array.prototype.slice.call(box.children).filter(function (row) { return row.hasAttribute('data-subtask-row'); }).map(function (row) {
+      function child(selector) { return row.querySelector(':scope > ' + selector); }
+      var title = child('.noor-subtask-editor-head [data-subtask-title]');
+      var desc = child('[data-subtask-desc]');
+      var source = child('[data-subtask-source]');
+      var required = child('.noor-subtask-editor-options [data-subtask-required]');
+      var done = child('.noor-subtask-editor-options [data-subtask-done]');
+      var mode = child('[data-subtask-children-mode]');
+      return {
+        id: row.dataset.subtaskId || '',
+        title: title ? title.value.trim() : '',
+        desc: desc ? desc.value.trim() : '',
+        source: source ? source.value.trim() : '',
+        required: !!(required && required.checked),
+        done: !!(done && done.checked),
+        children_mode: mode ? mode.value : 'sequence',
+        children: collectNestedSubtasks(child('[data-subtask-children]'))
+      };
+    }).filter(function (item) { return !!item.title; });
+  }
+  function renderSubtaskPreview(items, depth) {
+    depth = depth || 0;
+    if (!items || !items.length) return '';
+    return '<div class="noor-subtask-preview-level" style="--subtask-depth:' + depth + '">' +
+      items.map(function (item, index) {
+        return '<div class="noor-subtask-preview-item ' + (item.done ? 'is-done' : '') + '">' +
+          '<span class="noor-subtask-preview-mark">' + (item.done ? '✓' : String(index + 1)) + '</span>' +
+          '<span>' + esc(item.title) + '</span>' +
+          (item.required === false || item.optional ? '<small>اختيارية</small>' : '') +
+          '</div>' + renderSubtaskPreview(item.children || [], depth + 1);
+      }).join('') + '</div>';
+  }
+  function renderDailySubtasks(taskId, items, depth) {
+    depth = depth || 0;
+    if (!items || !items.length) return '';
+    return '<div class="noor-daily-subtasks" style="--subtask-depth:' + depth + '">' +
+      items.map(function (item) {
+        return '<div class="subtask-line ' + (item.done ? 'done' : '') + (item.locked ? ' locked' : '') + '" style="--subtask-depth:' + depth + '">' +
+          '<button ' + (item.locked ? 'disabled' : '') + ' onclick="event.stopPropagation();NoorApp.toggleSubtask(\'' + esc(taskId) + '\',\'' + esc(item.id) + '\',' + (!item.done) + ')" title="' + (item.locked ? 'أكمل الخطوة السابقة أولاً' : 'تبديل') + '"></button>' +
+          '<span>' + esc(item.title) + '</span>' +
+          (item.optional || item.required === false ? '<span class="chip">اختياري</span>' : '') +
+          (item.source ? '<span class="chip chip-auto">' + esc(item.source) + '</span>' : '') +
+          '</div>' + renderDailySubtasks(taskId, item.children || [], depth + 1);
+      }).join('') + '</div>';
+  }
+
   function openTask(id) {
     var tasks = S.daily().tasks;
     var t = id ? tasks.find(function (x) { return String(x.id) === String(id); }) : null;
@@ -257,16 +361,16 @@
     openModal(t ? 'تعديل المهمة' : 'مهمة جديدة',
       '<div class="field"><label>العنوان</label><input class="input" id="t-title" value="' + esc(t ? t.title : '') + '" placeholder="ماذا تريد أن تنجز؟"></div>' +
       '<div class="field"><label>ملاحظات</label><textarea class="input" id="t-desc" rows="3">' + esc(t ? t.desc : '') + '</textarea></div>' +
-      '<div class="field"><label>المهام الفرعية المطلوبة (سطر لكل خطوة)</label><textarea class="input" id="t-subs" rows="3" placeholder="درس الدرس الأول&#10;كتب الملاحظات&#10;حل التمارين">' +
-        esc(t && t.subs ? t.subs.filter(function (s) { return !s.optional; }).map(function (s) { return s.title; }).join('\n') : '') + '</textarea></div>' +
-      '<div class="field"><label>مهام فرعية اختيارية (سطر لكل مهمة)</label><textarea class="input" id="t-osubs" rows="2">' +
-        esc(t && t.subs ? t.subs.filter(function (s) { return s.optional; }).map(function (s) { return s.title; }).join('\n') : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>تنفيذ الخطوات</label><select class="input" id="t-submode">' +
-        '<option value="sequence"' + (t && t.subs_mode === 'sequence' ? ' selected' : '') + '>متسلسلة</option>' +
-        '<option value="parallel"' + (t && t.subs_mode === 'parallel' ? ' selected' : '') + '>مستقلة</option></select></div>' +
-      '<div class="field"><label>مصدر المهمات الفرعية (اختياري)</label><input class="input" id="t-subsource" value="' + esc(t ? t.subs_source || '' : '') + '"></div></div>' +
+      '<div class="field"><label>طريقة تنفيذ الخطوات الرئيسية</label><select class="input" id="t-submode">' +
+        '<option value="sequence"' + (!t || t.subs_mode !== 'parallel' ? ' selected' : '') + '>متسلسلة — بالترتيب</option>' +
+        '<option value="parallel"' + (t && t.subs_mode === 'parallel' ? ' selected' : '') + '>مستقلة — بأي ترتيب</option></select></div>' +
+      '<div class="field"><label>الخطوات الفرعية داخل المهمة</label><div id="t-subtasks-list">' +
+        (t && t.subs ? t.subs.map(function (s, i) { return subtaskEditorRow(s, i, 'task', 0); }).join('') : '') +
+      '</div><button type="button" class="btn btn-xs btn-ghost" onclick="NoorApp.addNestedSubtaskRow(this,\'task\')">+ إضافة خطوة فرعية</button>' +
+      '<p class="count">يمكن إضافة خطوات داخل كل خطوة، وتحديد المطلوب والاختياري وترتيب التنفيذ في كل مستوى.</p></div>' +
+      '<div class="field"><label>مصدر عام للخطوات (اختياري)</label><input class="input" id="t-subsource" value="' + esc(t ? t.subs_source || '' : '') + '"></div>' +
       '<div class="field"><label>المشروع</label><select class="input" id="t-project"><option value="">بدون مشروع</option>' +
-        projects.map(function (p) { return '<option value="' + p.id + '"' + (t && t.project_id === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') +
+        projects.map(function (p) { return '<option value="' + p.id + '"' + (t && String(t.project_id) === String(p.id) ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') +
       '</select></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveTask(' + (t ? "'" + t.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
@@ -275,9 +379,8 @@
     var title = $('#t-title').value.trim();
     if (!title) return toast('اكتب عنوان المهمة', 'bad');
     var b = {
-      title: title, desc: $('#t-desc').value.trim(),
-      project_id: $('#t-project').value || null, subs: $('#t-subs').value,
-      optional_subs: $('#t-osubs').value, subs_mode: $('#t-submode').value,
+      title: title, desc: $('#t-desc').value.trim(), project_id: $('#t-project').value || null,
+      subs: collectNestedSubtasks($('#t-subtasks-list')), subs_mode: $('#t-submode').value,
       subs_source: $('#t-subsource').value.trim()
     };
     tryFn(function () {
@@ -285,6 +388,7 @@
       closeModal(); toast('تم الحفظ'); renderToday(); updateTop();
     });
   }
+
   function toggleTask(id, done) {
     tryFn(function () {
       S.toggleTask(id, done);
@@ -767,6 +871,7 @@
             <span class="item-type">${String(idx + 1)}</span>
             <span class="item-title">${esc(t.title)}</span>
             <span class="item-meta">${t.completed_at ? 'منجزة' : 'بالتسلسل'}${t.times > 1 ? ' · تكرار ' + t.done_count + ' / ' + t.times : ''}${t.desc ? ' · ' + esc(t.desc) : ''}</span>
+            ${t.subtasks && t.subtasks.length ? '<div class="pt-subtask-preview">' + renderSubtaskPreview(t.subtasks,0) + '</div>' : ''}
             <div class="item-actions">
               <button class="icon-btn" onclick="NoorApp.openProjectTask('${p.id}','${t.id}')" title="تعديل">✎</button>
               <button class="icon-btn danger" onclick="NoorApp.archiveProjectTaskFromModal('${t.id}','${p.id}')" title="أرشفة">✕</button>
@@ -980,13 +1085,22 @@
   function archiveProject(id) { confirmBox('أرشفة المشروع', 'ستُحفظ كل مهامه في الأرشيف.', function () { tryFn(function () { S.archiveProject(id); renderProjects(); }); }); }
   function openProjectTask(projectId, id) {
     var p = S.getProjects().find(function (x) { return String(x.id) === String(projectId); });
-    var t = id ? p.tasks.find(function (x) { return String(x.id) === String(id); }) : null;
-    openModal(t ? 'تعديل المهمة المتكررة' : 'مهمة متكررة',
+    if (!p) return;
+    var t = id ? (p.tasks || []).find(function (x) { return String(x.id) === String(id); }) : null;
+    openModal(t ? 'تعديل مهمة المشروع' : 'مهمة جديدة للمشروع',
+      '<div class="field"><label>المشروع</label><div class="field-static">' + esc(p.name) + '</div></div>' +
       '<div class="field"><label>العنوان</label><input class="input" id="pt-title" value="' + esc(t ? t.title : '') + '"></div>' +
       '<div class="field"><label>الوصف</label><textarea class="input" id="pt-desc" rows="2">' + esc(t ? t.desc : '') + '</textarea></div>' +
-      '<div class="grid grid-2"><div class="field"><label>عدد مرات الإنجاز المطلوبة خلال المشروع كله</label><input class="input" type="number" min="1" id="pt-times" value="' + (t ? t.times : 1) + '"></div>' +
-      '<div class="field"><label>الظهور</label><select class="input" id="pt-mode"><option value="sequence"' + (t && t.mode === 'sequence' ? ' selected' : '') + '>متسلسل</option><option value="parallel"' + (t && t.mode === 'parallel' ? ' selected' : '') + '>مستقل</option></select></div></div>' +
+      '<div class="grid grid-2"><div class="field"><label>عدد مرات الإنجاز المطلوبة</label><input class="input" type="number" min="1" max="999" id="pt-times" value="' + (t ? t.times : 1) + '"><small class="count">المنجز: ' + (t ? t.done_count : 0) + '</small></div>' +
+      '<div class="field"><label>ترتيب ظهور المهمة</label><select class="input" id="pt-mode"><option value="sequence"' + (!t || t.mode !== 'parallel' ? ' selected' : '') + '>بعد المهمة السابقة</option><option value="parallel"' + (t && t.mode === 'parallel' ? ' selected' : '') + '>بالتوازي</option></select></div></div>' +
       dayPicker(t ? t.days : '') +
+      '<div class="field"><label>طريقة تنفيذ الخطوات الفرعية</label><select class="input" id="pt-subtasks-mode"><option value="sequence"' + (!t || t.subtasks_mode !== 'parallel' ? ' selected' : '') + '>متسلسلة — بالترتيب</option><option value="parallel"' + (t && t.subtasks_mode === 'parallel' ? ' selected' : '') + '>مستقلة — بأي ترتيب</option></select></div>' +
+      '<div class="field"><label class="pt-subtask-required"><input type="checkbox" id="pt-subtasks-required"' + (!t || t.subtasks_required ? ' checked' : '') + '> لا تُعد المهمة منجزة حتى تكتمل الخطوات المطلوبة</label></div>' +
+      '<div class="field"><label>الخطوات الفرعية داخل المهمة</label><div id="pt-subtasks-list">' +
+        (t && t.subtasks ? t.subtasks.map(function (s, i) { return subtaskEditorRow(s, i, 'project', 0); }).join('') : '') +
+      '</div><button type="button" class="btn btn-xs btn-ghost" onclick="NoorApp.addNestedSubtaskRow(this,\'project\')">+ إضافة خطوة فرعية</button>' +
+      '<p class="count">يمكن تعشيق الخطوات لعدة مستويات. تبقى كلها داخل المهمة الرئيسية ولا تتحول إلى صفوف مستقلة في قائمة اليوم.</p></div>' +
+      (p.type === 'دراسة' ? '<div class="field"><label>ساعات المهمة المخططة</label><input class="input" type="number" min="0" step="0.5" id="pt-hours" value="' + (t ? t.hours || 0 : 0) + '"></div>' : '') +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveProjectTask(\'' + projectId + '\',' + (t ? "'" + t.id + "'" : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
@@ -997,10 +1111,23 @@
     if (!allowedDays) return toast('حدد يوماً واحداً على الأقل لظهور المهمة', 'bad');
     var b = {
       title: title, desc: $('#pt-desc').value.trim(), days: allowedDays,
-      times: $('#pt-times').value, mode: $('#pt-mode').value
+      times: Math.max(1, Math.min(999, parseInt($('#pt-times').value, 10) || 1)),
+      mode: $('#pt-mode').value,
+      subtasks: collectNestedSubtasks($('#pt-subtasks-list')),
+      subtasks_mode: $('#pt-subtasks-mode').value,
+      subtasks_required: !!$('#pt-subtasks-required').checked
     };
-    tryFn(function () { if (id) S.updateProjectTask(id, b); else S.addProjectTask(projectId, b); if (state.page === 'projects' || state.page === 'today') { if (state.page === 'projects') renderProjects(); else renderToday(); } updateTop(); if (!$('#modalOverlay').classList.contains('hidden')) openProjectTasks(projectId); else closeModal(); });
+    if ($('#pt-hours')) b.hours = Math.max(0, parseFloat($('#pt-hours').value) || 0);
+    tryFn(function () {
+      if (id) S.updateProjectTask(id, b); else S.addProjectTask(projectId, b);
+      if (state.page === 'projects' || state.page === 'today') {
+        if (state.page === 'projects') renderProjects(); else renderToday();
+      }
+      updateTop();
+      if (!$('#modalOverlay').classList.contains('hidden')) openProjectTasks(projectId); else closeModal();
+    });
   }
+
   function archiveProjectTask(id) {
     var pid = null;
     S.getProjects().forEach(function (p) { if ((p.tasks || []).some(function (t) { return String(t.id) === String(id); })) pid = p.id; });
@@ -1558,23 +1685,28 @@
     var types = ['يومية','مشاعر','قرار','فكرة','معرفة','مراجعة أسبوعية','مراجعة شهرية','التقاط'];
     var spaces = ['وعي ذاتي','تجميع معرفة','مشاريع'];
     var entries = S.getJournal(state.journalFilter, state.journalSpace);
+    var today = S.todayStr();
     var planDay = S.planDay();
     var journalDone = S.daily().tasks.some(function (t) { return t.source === 'journal' && t.done; });
-    var monthly = planDay % 28 === 0;
-    var weekly = planDay % 7 === 0;
+    var reviewType = S.reviewTypeForDate(today);
+    var reviewSaved = reviewType && S.hasReviewForDate(today);
     var html = '<div class="page-head"><div><h2 class="page-title">التدوين الشامل</h2>' +
       '<p class="page-sub">مساحة الوعي الذاتي وتجميع المعرفة ومساحة المشاريع.</p></div>' +
       '<div><button class="btn btn-ghost" onclick="NoorApp.openCaptureList()">الالتقاطات</button> ' +
       '<button class="btn" onclick="NoorApp.openJournal(\'يومية\',\'وعي ذاتي\')">+ تدوينة</button></div></div>';
 
-    if (journalDone && (monthly || weekly)) {
-      html += '<div class="review-banner"><div><strong>' + (monthly ? 'راجع شهرك وقيم نفسك' : 'راجع أسبوعك') + ' — يوم الخطة ' + planDay + '</strong>' +
-        '<p>راجع الإنجازات والمشاريع والأرقام والأفكار والعقبات، وسجل ما تريد تغييره في الفترة القادمة.</p></div>' +
-        '<button class="btn" onclick="NoorApp.openJournal(\'' + (monthly ? 'مراجعة شهرية' : 'مراجعة أسبوعية') + '\',\'وعي ذاتي\')">اكتب المراجعة</button></div>';
-    } else if (!journalDone) {
-      html += '<div class="review-banner"><div><strong>مهمة اليوميات معلقة</strong>' +
-        '<p>أنجز مهمة كتابة يوميات اليوم في صفحة اليوم ليظهر زر المراجعة الدورية في موعده.</p></div>' +
-        '<button class="btn btn-ghost" onclick="NoorApp.go(\'today\')">اذهب إلى اليوم</button></div>';
+    if (reviewType && !journalDone) {
+      html += '<div class="review-banner"><div><strong>مراجعتك الدورية جاهزة بعد يوميات اليوم</strong>' +
+        '<p>اليوم ' + planDay + ' من الخطة. أكمل يومياتك أولاً، ثم ستظهر مراجعة ' + (reviewType === 'مراجعة شهرية' ? 'الدورة الشهرية ذات 28 يوماً' : 'الأسبوع') + ' هنا.</p></div>' +
+        '<button class="btn btn-ghost" onclick="NoorApp.go(\'today\')">اذهب إلى مهام اليوم</button></div>';
+    } else if (reviewType && journalDone && !reviewSaved) {
+      html += '<div class="review-banner"><div><strong>' + (reviewType === 'مراجعة شهرية' ? 'راجع شهرك وقيم نفسك' : 'راجع أسبوعك') + ' — يوم الخطة ' + planDay + '</strong>' +
+        '<p>راجع الإنجازات والمشاريع والنتائج والأفكار والعقبات، ثم حدد ما تريد تطويره في الفترة التالية.</p></div>' +
+        '<button class="btn" onclick="NoorApp.openJournal(\'' + reviewType + '\',\'وعي ذاتي\')">ابدأ المراجعة</button></div>';
+    } else if (reviewType && journalDone && reviewSaved) {
+      html += '<div class="review-banner review-banner--done"><div><strong>اكتملت مراجعة هذه الفترة</strong>' +
+        '<p>حُفظت كمعلومة أصلية في اليوميات، ويمكنك الرجوع إليها من سجل المراجعات.</p></div>' +
+        '<button class="btn btn-ghost" onclick="NoorApp.filterJournal(\'' + reviewType + '\')">عرض المراجعة المحفوظة</button></div>';
     }
 
     html += '<div class="grid grid-3" style="margin-bottom:20px">' +
@@ -1597,12 +1729,12 @@
       '</div>';
 
     html += '<div class="filter-bar"><button class="' + (!state.journalSpace ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'\')">كل المساحات</button>' +
-      spaces.map(function (s) {
-        return '<button class="' + (state.journalSpace === s ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'' + s + '\')">' + s + '</button>';
+      spaces.map(function (space) {
+        return '<button class="' + (state.journalSpace === space ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'' + space + '\')">' + space + '</button>';
       }).join('') + '</div>';
     html += '<div class="filter-bar"><button class="' + (!state.journalFilter ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'\')">الكل</button>' +
-      types.map(function (t) {
-        return '<button class="' + (state.journalFilter === t ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'' + t + '\')">' + t + '</button>';
+      types.map(function (type) {
+        return '<button class="' + (state.journalFilter === type ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'' + type + '\')">' + type + '</button>';
       }).join('') + '</div>';
 
     html += entries.length ? entries.map(function (j) {
@@ -1612,9 +1744,9 @@
       }) : [];
       var relatedHtml = relatedRecords.length ? '<div class="journal-linked-records"><strong>سجلات مرتبطة بهذا اليوم</strong>' +
         relatedRecords.map(function (record) {
-          return '<button class="journal-linked-record" onclick="NoorApp.filterJournal(\'' + esc(record.type) + '\')"><span class="chip">' + esc(record.type) + '</span><span>' + esc(record.title || record.type) + '</span><small>سجل أصلي مرتبط بالتاريخ نفسه</small></button>';
+          return '<button class="journal-linked-record" onclick="NoorApp.filterJournal(\'' + esc(record.type) + '\')"><span class="chip">' + esc(record.type) + '</span><span>' + esc(record.title || record.type) + '</span><small>السجل الأصلي محفوظ في قسمه</small></button>';
         }).join('') + '</div>' : '';
-      return '<div class="card"><div class="card-head"><span class="card-title">' + esc(j.title || j.type) + '</span>' +
+      return '<div class="card journal-entry"><div class="card-head"><span class="card-title">' + esc(j.title || j.type) + '</span>' +
         '<span class="chip">' + esc(j.type) + '</span></div><div class="card-body">' +
         '<div class="muted">' + esc(S.fmtDateAr(j.date)) + (j.space ? ' — ' + esc(j.space) : '') +
           (j.mood ? ' — المزاج: ' + esc(j.mood) : '') +
@@ -1622,38 +1754,71 @@
         (j.tags ? '<div class="meta-line" style="margin-top:6px">' + String(j.tags).split(',').map(function (x) {
           return '<span class="chip chip-auto">' + esc(x.trim()) + '</span>';
         }).join('') + '</div>' : '') +
-        '<p style="margin-top:10px">' + nl2br(j.body) + '</p>' + relatedHtml +
-        '<div style="margin-top:12px"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
+        '<p class="journal-entry__body">' + nl2br(j.body) + '</p>' + relatedHtml +
+        '<div class="journal-entry__actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(\'' + j.id + '\')">أرشفة</button></div>' +
         '</div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد تدوينات</strong><p>سجل يومك، مشاعرك، قراراتك، وأفكارك.</p></div>';
     $('#content').innerHTML = html;
   }
   function openJournal(preset, space) {
     var types = ['يومية','مشاعر','قرار','فكرة','معرفة','مراجعة أسبوعية','مراجعة شهرية'];
-    openModal('تدوينة جديدة',
-      '<div class="grid grid-2"><div class="field"><label>النوع</label><select class="input" id="j-type">' +
-        types.map(function (t) { return '<option' + (preset === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>التاريخ</label><input class="input" type="date" id="j-date" value="' + S.todayStr() + '"></div></div>' +
-      '<div class="field"><label>المساحة</label><select class="input" id="j-space">' +
-        ['وعي ذاتي','تجميع معرفة','مشاريع'].map(function (s) {
-          return '<option' + ((space || 'وعي ذاتي') === s ? ' selected' : '') + '>' + s + '</option>';
-        }).join('') + '</select></div>' +
-      '<div class="field"><label>العنوان</label><input class="input" id="j-title"></div>' +
-      '<div class="field"><label>المزاج (اختياري)</label><input class="input" id="j-mood"></div>' +
-      '<div class="field"><label>الوسوم (افصل بفاصلة)</label><input class="input" id="j-tags" placeholder="عمل، تعلم، صحة"></div>' +
-      '<div class="field"><label>المحتوى</label><textarea class="input" id="j-body" rows="8"></textarea></div>' +
+    var isReview = preset === 'مراجعة أسبوعية' || preset === 'مراجعة شهرية';
+    var prompts = [
+      'ما أهم ما أنجزته خلال الفترة؟',
+      'كيف كان تقدمك في الأهداف والمشاريع والمهام؟',
+      'ماذا تقول الأرقام والإحصائيات عن أدائك؟',
+      'ما الأفكار أو المعلومات أو الدروس التي اكتسبتها؟',
+      'ما المشكلات والعقبات التي واجهتك؟',
+      'ما أوجه القصور في خطتك أو طريقة تنفيذك؟',
+      'ما الذي يحتاج إلى إعادة تنظيم أو تعديل؟',
+      'كيف يمكن تحسين نظام نور وطريقة استخدامك له؟',
+      'ما القرارات والتغييرات التي ستطبقها في الفترة القادمة؟',
+      'ملاحظات حرة أو أمور تريد العودة إليها لاحقاً.'
+    ];
+    var reviewFields = isReview ? '<div class="review-form-intro"><strong>' +
+      (preset === 'مراجعة شهرية' ? 'مراجعة دورة 28 يوماً' : 'مراجعة أسبوعية') +
+      '</strong><p>اكتب ما تراه مهماً. يمكنك ترك أي سؤال دون إجابة؛ تُحفظ المراجعة كلها كسجل واحد داخل اليوميات.</p></div>' +
+      '<div class="review-form-grid">' + prompts.map(function (prompt, i) {
+        return '<div class="field review-prompt"><label for="review-answer-' + i + '">' +
+          '<span class="review-prompt__number">' + String(i + 1).padStart(2, '0') + '</span>' + esc(prompt) +
+          '</label><textarea class="input" id="review-answer-' + i + '" data-review-answer data-review-prompt="' + esc(prompt) +
+          '" rows="3" placeholder="اكتب ملاحظاتك هنا..."></textarea></div>';
+      }).join('') + '</div>' : '<div class="field"><label>المحتوى</label><textarea class="input" id="j-body" rows="8"></textarea></div>';
+    openModal(isReview ? 'مراجعة دورية' : 'تدوينة جديدة',
+      '<div class="grid grid-2"><div class="field"><label>النوع</label><select class="input" id="j-type" ' + (isReview ? 'disabled' : '') + '>' +
+      types.map(function (t) { return '<option' + (preset === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>التاريخ</label><input class="input" type="date" id="j-date" value="' + S.todayStr() + '"' + (isReview ? 'readonly' : '') + '></div></div>' +
+      '<div class="field"><label>المساحة</label><select class="input" id="j-space" ' + (isReview ? 'disabled' : '') + '>' +
+      ['وعي ذاتي','تجميع معرفة','مشاريع'].map(function (item) {
+        return '<option' + ((space || 'وعي ذاتي') === item ? ' selected' : '') + '>' + item + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="field"><label>العنوان</label><input class="input" id="j-title" value="' + (isReview ? esc(preset) : '') + '"></div>' +
+      (isReview ? '' : '<div class="field"><label>المزاج (اختياري)</label><input class="input" id="j-mood"></div>' +
+        '<div class="field"><label>الوسوم (افصل بفاصلة)</label><input class="input" id="j-tags" placeholder="عمل، تعلم، صحة"></div>') +
+      reviewFields +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveJournal()">حفظ</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveJournal() {
-    var body = $('#j-body').value.trim();
-    if (!body) return toast('اكتب المحتوى', 'bad');
+    var type = $('#j-type').value;
+    var reviewAnswers = $$('[data-review-answer]');
+    var body = reviewAnswers.length
+      ? reviewAnswers.map(function (field) {
+          var answer = field.value.trim();
+          return answer ? '**' + field.getAttribute('data-review-prompt') + '**\n' + answer : '';
+        }).filter(Boolean).join('\n\n')
+      : ($('#j-body') ? $('#j-body').value.trim() : '');
+    if (!body) return toast(reviewAnswers.length ? 'اكتب إجابة واحدة على الأقل' : 'اكتب المحتوى', 'bad');
     tryFn(function () {
       S.addJournal({
-        type: $('#j-type').value, date: $('#j-date').value, title: $('#j-title').value.trim(),
-        mood: $('#j-mood').value.trim(), tags: $('#j-tags').value, body: body,
-        space: $('#j-space').value
+        type: type, date: $('#j-date').value || S.todayStr(), title: $('#j-title').value.trim(),
+        mood: $('#j-mood') ? $('#j-mood').value.trim() : '',
+        tags: $('#j-tags') ? $('#j-tags').value : '',
+        body: body, space: $('#j-space').value,
+        period_day: type === 'مراجعة أسبوعية' || type === 'مراجعة شهرية' ? S.planDay() : null
       });
-      closeModal(); renderJournal();
+      closeModal();
+      renderJournal();
+      if (reviewAnswers.length) toast('حُفظت المراجعة ضمن يومياتك');
     });
   }
   function filterJournal(type) { state.journalFilter = type; renderJournal(); }
@@ -2197,6 +2362,7 @@
     openProjectTasks: openProjectTasks, toggleProjectTask: toggleProjectTask, toggleProjectComplete: toggleProjectComplete,
     archiveProjectTaskFromModal: archiveProjectTaskFromModal,
     openProjectTask: openProjectTask, saveProjectTask: saveProjectTask, archiveProjectTask: archiveProjectTask,
+    addNestedSubtaskRow: addNestedSubtaskRow, removeNestedSubtaskRow: removeNestedSubtaskRow,
     openProjectResources: openProjectResources, saveProjectResources: saveProjectResources,
     unlinkProjectResource: unlinkProjectResource,
     openStudySubject: openStudySubject, saveStudySubject: saveStudySubject,

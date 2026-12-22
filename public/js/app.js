@@ -1352,7 +1352,7 @@
     if (yt) mediaUrl = 'https://www.youtube.com/embed/' + yt + '?rel=0';
     var safeMediaUrl = safeHttpUrl(mediaUrl);
     if (!safeMediaUrl) return toast('رابط عرض المصدر غير صالح', 'bad');
-    openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + safeMediaUrl + '" title="' + esc(title) + '" loading="lazy" sandbox="allow-scripts allow-same-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+    openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + safeMediaUrl + '" title="' + esc(title) + '" loading="lazy" sandbox="allow-scripts" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
       '<p class="muted">إذا منع الموقع العرض داخل نور، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + safeOriginalUrl + '" target="_blank" rel="noopener noreferrer">فتح المصدر خارج نور</a>');
   }
   function timerPrimary() {
@@ -1920,7 +1920,7 @@
   }
   function libCoverHTML(l, big) {
     var cls = big ? 'lib-cover-big' : 'lib-cover';
-    if (l.cover) return `<img class="${cls}" src="${esc(l.cover)}" alt="" loading="lazy">`;
+    if (safeHttpUrl(l.cover)) return `<img class="${cls}" src="${safeHttpUrl(l.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     var isVid = l.kind === 'فيديو' || l.kind === 'كورس';
     if (isVid) {
       var yt = libYtId(l.video_url || l.link || l.file || '');
@@ -1928,9 +1928,9 @@
     }
     /* غلاف الكتاب = أول صفحة من ملف PDF (كما في النسخة الأصلية) */
     var pf = l.file || ((/\.pdf($|\?)/i.test(String(l.link || ''))) ? l.link : '');
-    if (pf && /\.pdf($|\?)/i.test(pf) && !/^data:/i.test(pf)) {
-      var psrc = pf + '#page=1&toolbar=0&navpanes=0&scrollbar=0&statusbar=0&view=FitH';
-      return `<div class="${cls} lib-cover-pdf"><iframe src="${esc(psrc)}" title="أول صفحة — ${esc(l.title)}" scrolling="no" loading="lazy" tabindex="-1" aria-hidden="true"></iframe></div>`;
+    if (pf && /\.pdf($|\?)/i.test(pf) && safeHttpUrl(pf)) {
+      var psrc = safeHttpUrl(pf + '#page=1&toolbar=0&navpanes=0&scrollbar=0&statusbar=0&view=FitH');
+      return \`<div class="\${cls} lib-cover-pdf"><iframe src="\${psrc}" title="أول صفحة — \${esc(l.title)}" scrolling="no" loading="lazy" sandbox="allow-scripts" referrerpolicy="no-referrer" tabindex="-1" aria-hidden="true"></iframe></div>\`;
     }
     var sec = libSectionOf(l.kind);
     var idx = LIB_SECTIONS.findIndex(function (s) { return s.key === sec; });
@@ -2083,7 +2083,7 @@
     var isPdf = /\.pdf($|\?)/i.test(String(l.link || '')) || /\.pdf($|\?)/i.test(String(l.file || ''));
     var media = '';
     if (ytEmbed) media = `<div class="lib-video-wrap"><iframe class="lib-frame" src="${ytEmbed}" title="${esc(l.title)}" allow="accelerometer;autoplay;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe></div>`;
-    else if (isPdf && safeHttpUrl(l.file || l.link)) media = `<iframe class="lib-frame" src="${safeHttpUrl(l.file || l.link)}" title="${esc(l.title)}" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>`;
+    else if (isPdf && safeHttpUrl(l.file || l.link)) media = `<iframe class="lib-frame" src="${safeHttpUrl(l.file || l.link)}" title="${esc(l.title)}" loading="lazy" sandbox="allow-scripts"></iframe>`;
     openModal(l.title, `
       <div class="lib-detail-head">
         <div class="lib-detail-cover-lg">${libCoverHTML(l, true)}</div>

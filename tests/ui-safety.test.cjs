@@ -143,3 +143,16 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   assert.match(lockSource, /js\/store\.js\?v=21/);
   assert.match(lockSource, /js\/app\.js\?v=20/);
 });
+
+test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
+  assert.ok(appSource.includes('function goalEvaluationContext(goalId, goals)'));
+  assert.ok(appSource.includes('id="e-goal-context" aria-live="polite"'));
+  assert.ok(appSource.includes("selected.end_date || S.todayStr()"));
+  assert.ok(appSource.includes("NoorApp.openGoalEval(' + jsString(g.id) + ')"));
+  assert.ok(appSource.includes('value="" placeholder="0 إلى 100" required'));
+  const polishSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'polish.css'),
+    'utf8'
+  );
+  assert.match(polishSource, /\.goal-eval-context\s*\{[^}]*border-inline-start/s);
+});

@@ -187,7 +187,10 @@ test('secondary text and olive interactive surfaces maintain readable contrast',
   assert.ok(contrast('#FBFAF6', '#62694F') >= 4.5);
   assert.ok(polishSource.includes('.muted {\n  opacity: 1;'));
   assert.ok(polishSource.includes('.btn-primary {\n  background: var(--accent-hover);'));
-  assert.ok(polishSource.includes('.goal-time-bar {') && polishSource.includes('background: var(--accent-hover);'));
+  const barStart = polishSource.indexOf('.goal-time-bar {');
+  const barEnd = polishSource.indexOf('\n}', barStart);
+  assert.ok(barStart >= 0 && barEnd > barStart);
+  assert.ok(polishSource.slice(barStart, barEnd).includes('background: var(--accent-hover);'));
   assert.ok(polishSource.includes('width: 36px;\n  height: 36px;\n  min-width: 36px;'));
   assert.ok(polishSource.includes('.goal-order-actions button { width: 40px; height: 40px; min-width: 40px; }'));
 });

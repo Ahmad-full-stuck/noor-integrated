@@ -1768,11 +1768,11 @@
 
     html += '<div class="filter-bar"><button class="' + (!state.journalSpace ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(\'\')">كل المساحات</button>' +
       spaces.map(function (space) {
-        return '<button class="' + (state.journalSpace === space ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(' + jsString(space) + ')">' + space + '</button>';
+        return '<button class="' + (state.journalSpace === space ? 'active' : '') + '" onclick="NoorApp.filterJournalSpace(' + jsString(space) + ')">' + esc(space) + '</button>';
       }).join('') + '</div>';
     html += '<div class="filter-bar"><button class="' + (!state.journalFilter ? 'active' : '') + '" onclick="NoorApp.filterJournal(\'\')">الكل</button>' +
       types.map(function (type) {
-        return '<button class="' + (state.journalFilter === type ? 'active' : '') + '" onclick="NoorApp.filterJournal(' + jsString(type) + ')">' + type + '</button>';
+        return '<button class="' + (state.journalFilter === type ? 'active' : '') + '" onclick="NoorApp.filterJournal(' + jsString(type) + ')">' + esc(type) + '</button>';
       }).join('') + '</div>';
 
     html += entries.length ? entries.map(function (j) {

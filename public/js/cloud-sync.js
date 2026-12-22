@@ -195,11 +195,11 @@
           var latestOnClose = await state.pagehideSnapshotPromise;
           if (latestOnClose) {
             security.rememberEncrypted(latestOnClose, revision, true);
-            markDirty();
           } else {
-            security.rememberEncrypted(encrypted, revision, false);
-            clearDirty();
+            /* فشل إنشاء لقطة الإغلاق لا يبرر إعلان النسخة القديمة كمحفوظة. */
+            security.rememberEncrypted(encrypted, revision, true);
           }
+          markDirty();
           state.pagehideSnapshotPromise = null;
         } else {
           security.rememberEncrypted(encrypted, revision, false);

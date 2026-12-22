@@ -114,6 +114,7 @@ test('goal timeline supports pointer movement, keyboard dates and accessible ord
   assert.ok(appSource.includes("event.key === 'ArrowLeft'"));
   assert.ok(appSource.includes("bar.addEventListener('pointerdown'"));
   assert.ok(appSource.includes("bar.addEventListener('pointerup'"));
+  assert.ok(appSource.includes('tabindex="0" role="region" aria-label="الخط الزمني لتوزيع الأهداف"'));
   assert.ok(appSource.includes('S.reorderGoals(ids)'));
 });
 

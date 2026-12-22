@@ -335,8 +335,15 @@
   }
 
   function activate(key, email, salt, wrapped, nextRevision, isOnline) {
+    var nextEmail = String(email || '').toLowerCase();
+    var previousMeta = getVaultMeta();
+    if (previousMeta && previousMeta.email &&
+        String(previousMeta.email).toLowerCase() !== nextEmail) {
+      /* Never import a previous account's plaintext browser data into a different vault. */
+      discardLegacyPlaintext();
+    }
     dataKey = key;
-    accountEmail = String(email || '').toLowerCase();
+    accountEmail = nextEmail;
     wrapSalt = String(salt || '');
     wrappedKey = wrapped;
     revision = Number.isSafeInteger(Number(nextRevision)) ? Number(nextRevision) : 0;
@@ -441,6 +448,11 @@
       }
       keys.forEach(actualRemove);
     } catch (_) {}
+  }
+
+  function discardLegacyPlaintext() {
+    volatile.clear();
+    purgeLegacyPlaintext();
   }
 
   function getRevision() { return revision; }

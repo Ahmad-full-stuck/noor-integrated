@@ -24,7 +24,8 @@ vm.runInContext([
   extractHelper('esc'),
   extractHelper('jsString'),
   extractHelper('safeHttpUrl'),
-  'globalThis.noorTestHelpers = { jsString: jsString, safeHttpUrl: safeHttpUrl };'
+  extractHelper('safeColor'),
+  'globalThis.noorTestHelpers = { jsString: jsString, safeHttpUrl: safeHttpUrl, safeColor: safeColor };'
 ].join('\n'), helpers);
 
 test('dynamic event arguments remain inert strings after HTML attribute decoding', () => {
@@ -66,11 +67,27 @@ test('dynamic event attributes and external links use the safe encoders', () => 
   assert.match(appSource, /href="\$\{safeHttpUrl\(l\.link\)\}"/);
 });
 test('timer resource URLs are not decoded a second time', () => {
-  assert.ok(appSource.includes("NoorApp.openTimerResource(' + jsString(source.link)"));
+  const start = appSource.indexOf('function openTimerResource(');
   const end = appSource.indexOf('\n  function timerPrimary(', start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const resourceHandler = appSource.slice(start, end);
   assert.doesNotMatch(resourceHandler, /decodeURIComponent/);
-  assert.match(appSource, /NoorApp\\.openTimerResource\\(' \\+ jsString\\(source\\.link\\)/);
+  assert.ok(appSource.includes("NoorApp.openTimerResource(' + jsString(source.link)"));
+});
+
+test('style colors are restricted to six-digit hexadecimal values', () => {
+  const safe = helpers.noorTestHelpers.safeColor;
+  assert.equal(safe('#aBcD09'), '#aBcD09');
+  assert.equal(safe('red; background:url(https://attacker.test)'), '#B85C38');
+  assert.equal(safe('"></div><script>alert(1)</script>'), '#B85C38');
+  assert.match(appSource, /--box-color:\$\{safeColor\(p\.color\)\}/);
+});
+
+test('imported IDs in option values and project cover URLs are escaped or validated', () => {
+  assert.doesNotMatch(appSource, /<option value="\$\{(?:p|x)\.id\}/);
+  assert.doesNotMatch(appSource, /<option value="' \+ (?:p|v|g|l|c)\.id \+ '/);
+  assert.match(appSource, /<option value="\$\{esc\(p\.id\)\}/);
+  assert.match(appSource, /<option value="' \+ esc\(v\.id\) \+ '/);
+  assert.match(appSource, /safeHttpUrl\(p\.cover\)/);
 });

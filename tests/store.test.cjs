@@ -322,9 +322,10 @@ test('project subtasks retain nested structure, ordering, required gates, and re
   assert.throws(() => store.toggleTask(occurrence.id, true), /الخطوات الفرعية المطلوبة/);
   assert.throws(() => store.toggleSubtask(occurrence.id, 'deep-b', true), /الخطوة السابقة/);
   store.toggleSubtask(occurrence.id, 'deep-a', true);
+  assert.throws(() => store.toggleSubtask(occurrence.id, 'deep-b', true), /الخطوة السابقة/);
   store.toggleSubtask(occurrence.id, 'deep-b', true);
-  store.toggleSubtask(occurrence.id, 'child-a', true);
   assert.throws(() => store.toggleSubtask(occurrence.id, 'child-b', true), /الخطوة السابقة/);
+  store.toggleSubtask(occurrence.id, 'child-a', true);
   store.toggleSubtask(occurrence.id, 'child-b', true);
   store.toggleSubtask(occurrence.id, 'root-a', true);
   store.toggleTask(occurrence.id, true);

@@ -66,7 +66,7 @@ test('dynamic event attributes and external links use the safe encoders', () => 
   assert.match(appSource, /href="\$\{safeHttpUrl\(l\.link\)\}"/);
 });
 test('timer resource URLs are not decoded a second time', () => {
-  const start = appSource.indexOf('function openTimerResource(');
+  assert.ok(appSource.includes("NoorApp.openTimerResource(' + jsString(source.link)"));
   const end = appSource.indexOf('\n  function timerPrimary(', start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);

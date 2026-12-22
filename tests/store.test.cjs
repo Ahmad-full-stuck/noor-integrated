@@ -254,6 +254,41 @@ test('changing plan start reflows only duration-based goals and preserves manual
   store.setSetting('plan_start', anotherStart);
   assert.equal(store.getGoals().find(goal => goal.id === first.id).start_date, anotherStart);
 });
+test('goal evaluations retain a scored assessment against the selected goal', async () => {
+  const store = await freshStore();
+  const goal = store.addGoal({
+    title: 'هدف له معيار واضح',
+    schedule_mode: 'range',
+    start_date: '2027-02-01',
+    end_date: '2027-02-28',
+    measure: 'اختبار نهائي\nإنجاز ثلاثة مخرجات'
+  });
+  const evaluation = store.addGoalEval({
+    goal_id: goal.id,
+    score: 72,
+    date: '2027-02-28',
+    notes: 'تحقق معظم المعيار'
+  });
+  const saved = store.getGoalEvals(goal.id);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].score, 72);
+  assert.equal(saved[0].date, '2027-02-28');
+  assert.equal(saved[0].goal_id, goal.id);
+  assert.equal(store.getGoals().find(item => item.id === goal.id).last_score, 72);
+});
+
+test('goal evaluations reject missing goals, archived goals, invalid percentages and invalid dates', async () => {
+  const store = await freshStore();
+  const goal = store.addGoal({ title: 'هدف للاختبار' });
+  assert.throws(() => store.addGoalEval({ goal_id: 'missing-goal', score: 50 }), /الهدف غير موجود/);
+  assert.throws(() => store.addGoalEval({ goal_id: goal.id, score: -1 }), /بين 0 و 100/);
+  assert.throws(() => store.addGoalEval({ goal_id: goal.id, score: 101 }), /بين 0 و 100/);
+  assert.throws(() => store.addGoalEval({ goal_id: goal.id, score: 'not-a-number' }), /بين 0 و 100/);
+  assert.throws(() => store.addGoalEval({ goal_id: goal.id, score: 50, date: '2027-02-30' }), /تاريخ التقييم غير صالح/);
+  store.archiveGoal(goal.id);
+  assert.throws(() => store.addGoalEval({ goal_id: goal.id, score: 50 }), /الهدف غير موجود أو مؤرشف/);
+});
+
 test('challenge badge is attached to the stable task identifier', async () => {
   const store = await freshStore();
   const task = store.addTask({ title: 'مهمة مرتبطة بتحدٍ' });

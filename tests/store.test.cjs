@@ -423,12 +423,17 @@ test('restoring a project does not undo an independently archived project task',
   store.archiveProject(project.id);
   const before = JSON.parse(store.exportData());
   const projectArchiveStamp = before.projects.find(item => item.id === project.id).archived_at;
-  assert.notEqual(before.project_tasks.find(item => item.id === archivedFirst.id).archived_at, projectArchiveStamp);
+  const separatelyArchived = before.project_tasks.find(item => item.id === archivedFirst.id);
+  const archivedAsPartOfProject = before.project_tasks.find(item => item.id === restoredWithProject.id);
+  assert.notEqual(separatelyArchived.archived_at, projectArchiveStamp);
+  assert.equal(separatelyArchived.archived_with_project, undefined);
+  assert.equal(archivedAsPartOfProject.archived_with_project, project.id);
 
   store.restoreArchived('مشروع', project.id);
   const after = JSON.parse(store.exportData());
   assert.ok(after.project_tasks.find(item => item.id === archivedFirst.id).archived_at);
   assert.equal(after.project_tasks.find(item => item.id === restoredWithProject.id).archived_at, null);
+  assert.equal(after.project_tasks.find(item => item.id === restoredWithProject.id).archived_with_project, undefined);
 });
 
 test('reordering study tasks preserves completion on the matching task, not its old row index', async () => {

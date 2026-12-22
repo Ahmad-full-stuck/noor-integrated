@@ -758,3 +758,30 @@ input[type="email"], input[type="password"], textarea, select {
 @media (prefers-reduced-motion: reduce) {
   .goal-time-row, .goal-time-bar { transition: none !important; }
 }
+
+
+/* Goal assessment: keep the goal's success criteria visible while scoring progress. */
+.goal-eval-context {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 16px;
+  padding: 13px 14px;
+  border: 1px solid var(--border-light);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.goal-eval-context > strong {
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+.goal-eval-context > div { white-space: normal; }
+.goal-eval-context > small {
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+  direction: ltr;
+  text-align: right;
+}

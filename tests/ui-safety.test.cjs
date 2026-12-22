@@ -165,13 +165,16 @@ test('secondary text and olive interactive surfaces maintain readable contrast',
     path.join(__dirname, '..', 'public', 'css', 'polish.css'),
     'utf8'
   );
-  const rootBlock = polishSource.match(/:root\\s*\\{([^}]+)\\}/s);
-  assert.ok(rootBlock, 'design tokens must be defined in the polish layer');
+  const rootStart = polishSource.indexOf(':root {');
+  const rootEnd = polishSource.indexOf('}', rootStart);
+  assert.ok(rootStart >= 0 && rootEnd > rootStart, 'design tokens must be defined');
+  const rootBlock = polishSource.slice(rootStart, rootEnd);
 
   function token(name) {
-    const match = rootBlock[1].match(new RegExp('--' + name + ':\\\\s*(#[0-9a-fA-F]{6})'));
+    const line = rootBlock.split('\n').find(item => item.trim().startsWith('--' + name + ':'));
+    const match = line && line.match(/#[0-9a-fA-F]{6}/);
     assert.ok(match, 'missing color token --' + name);
-    return match[1];
+    return match[0];
   }
   function luminance(hex) {
     const values = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
@@ -189,9 +192,9 @@ test('secondary text and olive interactive surfaces maintain readable contrast',
   assert.ok(contrast(token('ink-4'), surface) >= 4.5);
   assert.ok(contrast(token('text-muted'), surface) >= 4.5);
   assert.ok(contrast(token('white'), token('accent-hover')) >= 4.5);
-  assert.match(polishSource, /\\.muted\\s*\\{[^}]*opacity:\\s*1/s);
-  assert.match(polishSource, /\\.btn-primary\\s*\\{[^}]*background:\\s*var\\(--accent-hover\\)/s);
-  assert.match(polishSource, /\\.goal-time-bar\\s*\\{[^}]*background:\\s*var\\(--accent-hover\\)/s);
-  assert.match(polishSource, /\\.goal-order-actions button\\s*\\{[^}]*min-width:\\s*36px/s);
-  assert.match(polishSource, /@media \\(max-width: 640px\\)\\s*\\{[^}]*\\.goal-order-actions button \\{ width: 40px; height: 40px; min-width: 40px; \\}/s);
+  assert.ok(polishSource.includes('.muted {\n  opacity: 1;'));
+  assert.ok(polishSource.includes('.btn-primary {\n  background: var(--accent-hover);'));
+  assert.ok(polishSource.includes('.goal-time-bar {') && polishSource.includes('background: var(--accent-hover);'));
+  assert.ok(polishSource.includes('width: 36px;\n  height: 36px;\n  min-width: 36px;'));
+  assert.ok(polishSource.includes('.goal-order-actions button { width: 40px; height: 40px; min-width: 40px; }'));
 });

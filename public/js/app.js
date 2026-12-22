@@ -281,7 +281,7 @@
       '<label>تنفيذ الخطوات داخلها <select class="input" data-subtask-children-mode><option value="sequence" ' + (item.children_mode !== 'parallel' ? 'selected' : '') + '>متسلسل</option><option value="parallel" ' + (item.children_mode === 'parallel' ? 'selected' : '') + '>مستقل</option></select></label></div>' +
       '<div class="noor-subtask-editor-children" data-subtask-children>' +
         children.map(function (child, i) { return subtaskEditorRow(child, i, scope, level + 1); }).join('') +
-      '</div><button type="button" class="btn btn-xs btn-ghost noor-subtask-add-child" onclick="NoorApp.addNestedSubtaskRow(this,\'' + scope + '\')">+ خطوة داخلها</button></div>';
+      '</div><button type="button" class="btn btn-xs btn-ghost noor-subtask-add-child" onclick="NoorApp.addNestedSubtaskRow(this,' + jsString(scope) + ')">+ خطوة داخلها</button></div>';
   }
   function subtaskEditorRoot(scope) {
     return scope === 'project' ? '#pt-subtasks-list' : '#t-subtasks-list';
@@ -430,7 +430,7 @@
         (v.notes ? '<div class="muted">' + nl2br(v.notes) + '</div>' : '') + '</div>' +
         '<span class="chip chip-auto">' + goals.filter(function (g) { return String(g.value_id) === String(v.id); }).length + ' هدف</span>' +
         '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openValue(' + jsString(v.id) + ')">✎</button>' +
-        '<button class="icon-btn danger" onclick="NoorApp.archiveValue(\'' + v.id + '\')">✕</button></div></div>';
+        '<button class="icon-btn danger" onclick="NoorApp.archiveValue(' + jsString(v.id) + ')">✕</button></div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد قيم بعد</strong><p>ابدأ بما تريد أن يُقال عنك.</p></div>';
     html += '</div></div>';
 
@@ -442,7 +442,7 @@
         (g.measure ? 'معيار: ' + esc(g.measure) : '') + '</div></div>' +
         '<span class="chip chip-proj">' + esc(g.projects || 0) + ' مشروع</span>' +
         '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openGoal(' + jsString(g.id) + ')">✎</button>' +
-        '<button class="icon-btn danger" onclick="NoorApp.archiveGoal(\'' + g.id + '\')">✕</button></div></div>';
+        '<button class="icon-btn danger" onclick="NoorApp.archiveGoal(' + jsString(g.id) + ')">✕</button></div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد أهداف بعد</strong><p>اربط كل هدف بقيمة وحدد معيار إنجازه.</p></div>';
     html += '</div></div>';
 
@@ -452,8 +452,8 @@
       '<button class="btn btn-sm" onclick="NoorApp.openHabit()">+ عادة</button></div><div class="card-body">' +
       S.getHabits().map(function (h) {
         return '<div class="list-row"><div class="main"><strong>' + esc(h.title) + '</strong><div class="muted">' + esc(daysLabel(h.days)) + '</div></div>' +
-          '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openHabit(\'' + h.id + '\')">✎</button>' +
-          '<button class="icon-btn danger" onclick="NoorApp.archiveHabit(\'' + h.id + '\')">✕</button></div></div>';
+          '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openHabit(' + jsString(h.id) + ')">✎</button>' +
+          '<button class="icon-btn danger" onclick="NoorApp.archiveHabit(' + jsString(h.id) + ')">✕</button></div></div>';
       }).join('') || '<div class="muted">لا توجد عادات بعد.</div>' + '</div></div>';
 
     html += '<div class="card"><div class="card-head"><span class="card-title">كسر الحدود</span>' +
@@ -887,7 +887,7 @@
         }).join('') : '<div class="empty-box"><strong>لا مهام داخلية بعد</strong><p>أضف أول مهمة — ستظهر في أول يوم مسموح تلقائياً.</p></div>'}
       </div>
       <div class="modal-actions">
-        <button class="btn" onclick="NoorApp.openProjectTask('${p.id}')">+ مهمة جديدة</button>
+        <button class="btn" onclick="NoorApp.openProjectTask(${jsString(p.id)})">+ مهمة جديدة</button>
         <button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button>
       </div>`);
   }
@@ -1010,7 +1010,7 @@
           '</div>' +
         '</div>';
       }).join('') : '<div class="empty-box"><strong>لا مواد بعد</strong><p>أضف أول مادة دراسية ومهامها.</p></div>') +
-      '<div class="modal-actions"><button class="btn" onclick="NoorApp.openStudySubject(\'' + p.id + '\')">+ مادة جديدة</button>' +
+      '<div class="modal-actions"><button class="btn" onclick="NoorApp.openStudySubject(' + jsString(p.id) + ')">+ مادة جديدة</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button></div>');
   }
   function archiveProjectTaskFromModal(tid, pid) {
@@ -1264,7 +1264,7 @@
           <div class="card">
             <div class="mode-tabs">
               ${TIMER_TABS.map(function (m) {
-                return `<button class="mode-tab ${t.mode === m[0] ? 'active' : ''}" onclick="NoorApp.timerMode('${m[0]}')">${timerModeIcon(m[0])}<span>${m[1]}</span></button>`;
+                return `<button class="mode-tab ${t.mode === m[0] ? 'active' : ''}" onclick="NoorApp.timerMode(${jsString(m[0])})">${timerModeIcon(m[0])}<span>${m[1]}</span></button>`;
               }).join('')}
             </div>
             <div class="timer-stage mode-${stageMode}${t.running ? ' running' : ''}" id="timer-stage">
@@ -1732,7 +1732,7 @@
     } else if (reviewType && journalDone && reviewSaved) {
       html += '<div class="review-banner review-banner--done"><div><strong>اكتملت مراجعة هذه الفترة</strong>' +
         '<p>حُفظت كمعلومة أصلية في اليوميات، ويمكنك الرجوع إليها من سجل المراجعات.</p></div>' +
-        '<button class="btn btn-ghost" onclick="NoorApp.filterJournal(\'' + reviewType + '\')">عرض المراجعة المحفوظة</button></div>';
+        '<button class="btn btn-ghost" onclick="NoorApp.filterJournal(' + jsString(reviewType) + ')">عرض المراجعة المحفوظة</button></div>';
     }
 
     html += '<div class="grid grid-3" style="margin-bottom:20px">' +
@@ -1977,7 +1977,7 @@
           <span class="count">${doneAll} مكتمل · ${totalAll ? Math.round(doneAll / totalAll * 100) : 0}%</span>
         </div>
         ${counts.map(function (c) {
-          return `<button class="card lib-stat-card ${sec === c.key ? 'on' : ''}" onclick="NoorApp.libFilter('${sec === c.key ? '' : c.key}')">
+          return `<button class="card lib-stat-card ${sec === c.key ? 'on' : ''}" onclick="NoorApp.libFilter(${jsString(sec === c.key ? '' : c.key)})">
             <span class="lib-stat-num">${c.n}</span>
             <span class="lib-stat-label">${c.ic} ${c.title}</span>
             <div class="progress"><div class="progress-fill" style="width:${c.n ? Math.round(c.done / c.n * 100) : 0}%"></div></div>

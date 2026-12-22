@@ -6,6 +6,7 @@ on:
       - main
       - fix/noor-integrity-and-ui
       - fix/secure-vault-modern-dashboard
+      - work/**
   pull_request:
     branches:
       - main

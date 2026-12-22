@@ -1221,9 +1221,13 @@
   }
   function addGoalEval(b) {
     if (!b.goal_id) throw new Error('الهدف مطلوب');
-    var score = num(b.score, 0);
-    if (score < 0 || score > 100) throw new Error('النسبة يجب أن تكون بين 0 و 100');
-    var e = { id: uid(), goal_id: String(b.goal_id), date: b.date || todayStr(), score: score, notes: String(b.notes || ''), created_at: now() };
+    var goal = find(db.goals, b.goal_id);
+    if (!goal || goal.archived_at) throw new Error('الهدف غير موجود أو مؤرشف');
+    var score = Number(b.score);
+    if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error('النسبة يجب أن تكون بين 0 و 100');
+    var date = String(b.date || todayStr());
+    if (!validDateString(date)) throw new Error('تاريخ التقييم غير صالح');
+    var e = { id: uid(), goal_id: String(b.goal_id), date: date, score: score, notes: String(b.notes || ''), created_at: now() };
     db.goal_evals.push(e); save(); return clone(e);
   }
 

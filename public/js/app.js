@@ -1874,7 +1874,7 @@
         '<div class="muted">' + esc(c.date) + '</div></div>' +
         (c.converted ? '<span class="chip chip-ok">تم تحويله إلى ' + esc(c.converted_to || 'عنصر') + '</span>' : '') + '</div>' +
         (c.converted ? '' : '<div class="meta-line">' + dests.map(function (d) {
-          return '<button class="btn btn-sm btn-ghost" onclick="NoorApp.convertCapture(' + jsString(c.id) + ',' + jsString(d) + ')">إلى ' + d + '</button>';
+          return '<button class="btn btn-sm btn-ghost" onclick="NoorApp.convertCapture(' + jsString(c.id) + ',' + jsString(d) + ')">إلى ' + esc(d) + '</button>';
         }).join('') + '</div>') + '</div>';
     }).join('') || '<div class="muted">لا توجد التقاطات بعد.</div>');
   }

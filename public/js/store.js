@@ -311,6 +311,18 @@
     if (!pts.length) return !!p.completed_at;
     return pts.every(function (t) { return projectTaskCompleted(t); });
   }
+  function syncProjectCompletion(projectId) {
+    var project = find(db.projects, projectId);
+    if (!project || project.archived_at) return;
+    var tasks = db.project_tasks.filter(function (task) {
+      return String(task.project_id) === String(projectId) && !task.archived_at;
+    });
+    /* لا نفرض اكتمال مشروع بلا مهام؛ يبقى قرار إنهائه يدوياً. */
+    if (!tasks.length) return;
+    project.completed_at = tasks.every(function (task) {
+      return projectTaskCompleted(task);
+    }) ? (project.completed_at || now()) : null;
+  }
   function nextBarrierHost() {
     var list = active(db.barrier_hosts).sort(function (a, b) {
       return (a.sort || 0) - (b.sort || 0) || String(a.created_at || '').localeCompare(b.created_at || '');

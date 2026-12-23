@@ -10,6 +10,10 @@ const appSource = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app.js'),
   'utf8'
 );
+const storeSource = fs.readFileSync(
+  path.join(__dirname, '..', 'public', 'js', 'store.js'),
+  'utf8'
+);
 
 function extractHelper(name) {
   const start = appSource.indexOf('  function ' + name + '(');
@@ -144,7 +148,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
     path.join(__dirname, '..', 'public', 'js', 'lock.js'),
     'utf8'
   );
-  assert.ok(indexSource.includes('css/style.css?v=24'));
+  assert.ok(indexSource.includes('css/style.css?v=25'));
   assert.ok(indexSource.includes('css/auth.css?v=1'));
   assert.ok(indexSource.includes('js/security.js?v=1'));
   assert.ok(indexSource.includes('js/lock.js?v=18'));
@@ -266,6 +270,25 @@ test('journal filters have compact square controls and statistics remain inside 
   assert.ok(styleSource.includes('appearance: none;'));
   assert.ok(styleSource.includes('.filter-bar button.active {'));
   assert.ok(styleSource.includes('background: var(--text);'));
+});
+
+test('the regular import route safely detects merge catalogs and protects full backups', () => {
+  assert.match(storeSource, /if \(d\.format === 'noor-merge-v1'\) return mergeData\(d\)/);
+  assert.ok(appSource.includes("parsed.format === 'noor-merge-v1'"));
+  assert.ok(appSource.includes('استيراد نسخة احتياطية كاملة؟'));
+  assert.ok(appSource.includes('هذا النوع من الملفات يستبدل بيانات الخزنة الحالية بالكامل'));
+  assert.ok(appSource.includes('دمج دون استبدال'));
+});
+
+test('viewport and layout include safe insets for notched mobile screens', () => {
+  const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const styleSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.ok(indexSource.includes('viewport-fit=cover'));
+  assert.ok(styleSource.includes('padding-block-start: env(safe-area-inset-top, 0px)'));
+  assert.ok(styleSource.includes('padding-block-end: env(safe-area-inset-bottom, 0px)'));
+  assert.ok(styleSource.includes('body[data-page="stats"] .content-area'));
+  assert.ok(styleSource.includes('env(safe-area-inset-right, 0px)'));
+  assert.ok(styleSource.includes('env(safe-area-inset-left, 0px)'));
 });
 
 test('encrypted cloud synchronization retains ownership of its connection indicator', () => {

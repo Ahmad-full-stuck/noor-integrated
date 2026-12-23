@@ -29,5 +29,6 @@ jobs:
           node --check public/js/security.js
           node --check public/js/lock.js
           node --check public/js/cloud-sync.js
+          node --check public/js/simulation-runtime.js
       - name: Run store regression tests
         run: npm test

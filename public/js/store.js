@@ -135,7 +135,7 @@
 
     var defaults = fresh();
     Object.keys(defaults).forEach(function (key) {
-      if (key === 'settings' || data[key] === undefined) return;
+      if (key === 'settings' || !Array.isArray(defaults[key]) || data[key] === undefined) return;
       if (!Array.isArray(data[key])) throw new Error('نوع مجموعة البيانات غير صالح: ' + key);
       data[key].forEach(function (item) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) {

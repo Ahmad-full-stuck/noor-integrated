@@ -465,7 +465,7 @@
         '<div class="muted">' + (g.value_name ? 'قيمة: ' + esc(g.value_name) + ' — ' : '') +
         (g.why ? 'لماذا: ' + esc(g.why) + ' — ' : '') +
         (g.measure ? 'معايير: ' + nl2br(g.measure) + ' — ' : '') +
-        'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي') +
+        (g.schedule_mode === 'undated' ? 'دون توزيع زمني' : 'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي')) +
         (g.last_score == null ? '' : ' · آخر تقييم: ' + esc(g.last_score) + '%') + '</div></div>' +
         '<span class="chip chip-proj">' + esc(g.projects || 0) + ' مشروع</span>' +
         '<div class="mini-actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(g.id) + ')">تقييم</button>' +
@@ -520,6 +520,7 @@
     bindGoalDnD();
   }
   function goalTimeline(goals) {
+    goals = goals.filter(function (goal) { return goal.schedule_mode !== 'undated' && !!goal.start_date && !!goal.end_date; });
     if (!goals.length) {
       return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><div class="empty-box"><strong>ابدأ بتوزيع أهدافك</strong><p>يمكنك تحديد مدة يوزعها نور تلقائياً، أو اختيار فترة زمنية بنفسك.</p></div></div></div>';
     }
@@ -803,11 +804,12 @@
     var hint = $('#g-schedule-hint');
     if (!mode || !durationFields || !rangeFields) return;
     var automatic = mode.value === 'duration';
+    var manual = mode.value === 'range';
     durationFields.hidden = !automatic;
-    rangeFields.hidden = automatic;
+    rangeFields.hidden = !manual;
     if (hint) hint.textContent = automatic
       ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة، وفق ترتيبها، ومن بداية خطة نور.'
-      : 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ نور على هذه الفترة كما اخترتها.';
+      : (manual ? 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ نور على هذه الفترة كما اخترتها.' : 'يبقى الهدف بلا تاريخ أو مدة، ولا يدخل في التوزيع الزمني.');
     var preview = $('#g-auto-start-preview');
     if (preview) preview.textContent = goalAutoStartPreview(excludeId);
   }
@@ -827,6 +829,7 @@
       '<div class="field"><label for="g-schedule-mode">طريقة توزيع الهدف</label><select class="input" id="g-schedule-mode">' +
         '<option value="duration"' + (scheduleMode === 'duration' ? ' selected' : '') + '>تحديد مدة — يوزعها نور تلقائياً</option>' +
         '<option value="range"' + (scheduleMode === 'range' ? ' selected' : '') + '>تحديد المدى الزمني بنفسي</option>' +
+        '<option value="undated"' + (scheduleMode === 'undated' ? ' selected' : '') + '>دون توزيع زمني</option>' +
       '</select><p class="muted" id="g-schedule-hint"></p></div>' +
       '<div id="g-duration-fields"><div class="field"><label for="g-duration">مدة الهدف بالأيام</label><input class="input" type="number" min="1" max="36525" step="1" id="g-duration" value="' + esc(duration) + '"></div>' +
         '<div class="field-static goal-auto-preview">موعد البداية التلقائي المتوقع: <strong id="g-auto-start-preview"></strong></div></div>' +
@@ -852,7 +855,7 @@
       var duration = Number($('#g-duration').value);
       if (!Number.isInteger(duration) || duration < 1 || duration > 36525) return toast('اجعل مدة الهدف بين يوم واحد و100 سنة', 'bad');
       b.duration_days = duration;
-    } else {
+    } else if (scheduleMode === 'range') {
       var start = $('#g-start').value, end = $('#g-end').value;
       if (!start || !end || end < start) return toast('تحقق من تاريخ البداية والنهاية', 'bad');
       b.start_date = start;
@@ -2571,9 +2574,11 @@
       '</div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveSettings()">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.importData()">استيراد</button>' +
+      '<button class="btn btn-ghost" onclick="NoorApp.mergeData()">دمج دون استبدال</button>' +
       '<button class="btn btn-danger" onclick="NoorApp.resetAll()">🗑 إعادة ضبط</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button></div>' +
-      '<input type="file" id="s-file" accept="application/json" class="hidden">');
+      '<input type="file" id="s-file" accept="application/json" class="hidden">' +
+      '<input type="file" id="s-merge-file" accept="application/json,.json" class="hidden">');
   }
   function saveSettings() {
     tryFn(function () {
@@ -2610,6 +2615,28 @@
       r.readAsText(file);
     };
     f.click();
+  }
+  function mergeData() {
+    var fileInput = $('#s-merge-file');
+    if (!fileInput) return toast('تعذر فتح أداة الدمج', 'bad');
+    fileInput.value = '';
+    fileInput.onchange = function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        tryFn(function () {
+          var result = S.mergeData(reader.result);
+          closeModal();
+          go(state.page);
+          toast('تم الدمج: ' + result.values_added + ' قيم و' + result.goals_added + ' أهداف جديدة' +
+            (result.values_skipped || result.goals_skipped ? ' — تم تجاوز العناصر الموجودة مسبقاً' : ''));
+        });
+      };
+      reader.onerror = function () { toast('تعذر قراءة ملف الدمج', 'bad'); };
+      reader.readAsText(file, 'utf-8');
+    };
+    fileInput.click();
   }
   function resetAll() {
     confirmBox('إعادة ضبط', 'سيُحذف كل البيانات الحالية نهائيًا. تأكد من التصدير أولًا.', function () {
@@ -2726,7 +2753,7 @@
     openTask: openTask, saveTask: saveTask, toggleTask: toggleTask, repeatTask: repeatTask,
     toggleSubtask: toggleSubtask, toggleHabit: toggleHabit, archiveTask: archiveTask,
     openValue: openValue, saveValue: saveValue, archiveValue: archiveValue,
-    openGoal: openGoal, saveGoal: saveGoal, archiveGoal: archiveGoal,
+    openGoal: openGoal, saveGoal: saveGoal, archiveGoal: archiveGoal, mergeData: mergeData,
     openGoalEval: openGoalEval, saveGoalEval: saveGoalEval,
     openHabit: openHabit, saveHabit: saveHabit, archiveHabit: archiveHabit,
     openBarrierHost: openBarrierHost, saveBarrierHost: saveBarrierHost,

@@ -1932,3 +1932,52 @@ test('study materials cannot be created or changed outside an active study proje
   store.archiveProject(archived.id);
   assert.throws(() => store.addStudySubject(archived.id, { name: 'مادة مخفية' }), /المشروع غير موجود أو مؤرشف/);
 });
+
+test('barrier recurrence cycles distinguish daily, weekly and one-time usage', async () => {
+  let current = new Date('2027-01-04T12:00:00.000Z').getTime();
+  class ClockDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [current])); }
+    static now() { return current; }
+  }
+  const store = createStore(ClockDate);
+  await store.ready;
+  const host = store.addBarrierHost({ title: 'حاجز الدورات' });
+  const daily = store.addBarrierTask(host.id, { title: 'مهمة يومية', cycle: 'يومي' });
+  const weekly = store.addBarrierTask(host.id, { title: 'مهمة أسبوعية', cycle: 'أسبوعي' });
+  const once = store.addBarrierTask(host.id, { title: 'مهمة لمرة واحدة', cycle: 'مرة واحدة' });
+
+  store.useBarrierTask(daily.id);
+  store.useBarrierTask(weekly.id);
+  store.useBarrierTask(once.id);
+  assert.throws(() => store.useBarrierTask(daily.id), /استُخدمت بالفعل/);
+  const sameDay = store.getBarriers()[0].tasks;
+  assert.equal(sameDay.find(item => item.id === daily.id).available, false);
+  assert.equal(sameDay.find(item => item.id === weekly.id).available, false);
+  assert.equal(sameDay.find(item => item.id === once.id).available, false);
+  assert.equal(store.getBarriers()[0].remaining, 0);
+
+  current = new Date('2027-01-05T12:00:00.000Z').getTime();
+  const nextDay = store.getBarriers()[0].tasks;
+  assert.equal(nextDay.find(item => item.id === daily.id).available, true);
+  assert.equal(nextDay.find(item => item.id === weekly.id).available, false);
+  assert.equal(nextDay.find(item => item.id === once.id).available, false);
+
+  current = new Date('2027-01-11T12:00:00.000Z').getTime();
+  const nextWeek = store.getBarriers()[0].tasks;
+  assert.equal(nextWeek.find(item => item.id === daily.id).available, true);
+  assert.equal(nextWeek.find(item => item.id === weekly.id).available, true);
+  assert.equal(nextWeek.find(item => item.id === once.id).available, false);
+
+  store.resetBarrierTask(once.id);
+  assert.equal(store.getBarriers()[0].tasks.find(item => item.id === once.id).available, true);
+  assert.throws(() => store.resetBarrierTask(once.id), /غير مستخدمة/);
+});
+
+test('barrier category and recurrence cycle choices reject unknown values before creating records', async () => {
+  const store = await freshStore();
+  const host = store.addBarrierHost({ title: 'حاجز خيارات' });
+  assert.throws(() => store.addBarrierTask(host.id, { title: 'تصنيف غير صالح', category: 'مجهول' }), /تصنيف الحاجز/);
+  assert.throws(() => store.addBarrierTask(host.id, { title: 'دورة غير صالحة', cycle: 'كل ساعة' }), /دورة الحاجز/);
+  assert.throws(() => store.addBarrierTask(host.id, { title: 'تذكير طويل', reminder: 'x'.repeat(1001) }), /التذكير أطول/);
+  assert.equal(store.getBarriers()[0].tasks.length, 0);
+});

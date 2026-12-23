@@ -662,6 +662,24 @@
       return projectTaskCompleted(task);
     }) ? (project.completed_at || now()) : null;
   }
+  function barrierTaskAvailable(task, date) {
+    if (!task || task.archived_at) return false;
+    var targetDate = String(date || todayStr());
+    var days = daysIn(task.days);
+    if (days.length && days.indexOf(weekdayOf(targetDate)) < 0) return false;
+    var usedDate = validDateString(task.used_date) ? task.used_date : '';
+    if (!usedDate && task.used_at) {
+      var usedTimestamp = new Date(task.used_at);
+      if (Number.isFinite(usedTimestamp.getTime())) usedDate = todayStr(usedTimestamp);
+    }
+    if (!usedDate) return true;
+    var cycle = task.cycle || 'يومي';
+    if (cycle === 'يومي') return usedDate < targetDate;
+    if (cycle === 'أسبوعي') return weekStart(usedDate) < weekStart(targetDate);
+    if (cycle === 'مرة واحدة') return false;
+    /* Legacy unknown cycles safely fall back to daily recurrence. */
+    return usedDate < targetDate;
+  }
   function nextBarrierHost(weekday) {
     var list = active(db.barrier_hosts).sort(function (a, b) {
       return (a.sort || 0) - (b.sort || 0) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
@@ -679,12 +697,13 @@
     var list = active(db.barrier_tasks).filter(function (t) {
       return String(t.host_id) === String(hostId);
     }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }).slice(0, limit);
-    var allowed = list.filter(function (t) {
-      var days = daysIn(t.days);
-      return !days.length || days.indexOf(weekday) >= 0;
+    var date = todayStr();
+    var allowed = list.filter(function (task) {
+      var days = daysIn(task.days);
+      return (!days.length || days.indexOf(weekday) >= 0) && barrierTaskAvailable(task, date);
     });
     if (!allowed.length) return null;
-    return allowed.find(function (t) { return !t.used_at; }) || allowed[0];
+    return allowed[0];
   }
   function setBarrierProgress(taskId, done) {
     var t = find(db.tasks, taskId);
@@ -692,10 +711,16 @@
     var bt = find(db.barrier_tasks, t.src_id);
     var host = find(db.barrier_hosts, t.host_id);
     if (done) {
-      if (bt) bt.used_at = now();
+      if (bt) {
+        bt.used_at = now();
+        bt.used_date = todayStr();
+      }
       if (host) host.used_at = now();
     } else {
-      if (bt) bt.used_at = null;
+      if (bt) {
+        bt.used_at = null;
+        bt.used_date = null;
+      }
       if (host) host.used_at = null;
     }
     save();
@@ -1835,17 +1860,24 @@
   /* ===== كسر الحدود ===== */
   function getBarriers() {
     var hosts = clone(active(db.barrier_hosts));
-    var limit = num(db.settings.barrier_limit, 5);
+    var limit = num(db.settings.barrier_limit, 5), today = todayStr();
     hosts.forEach(function (h) {
       h.tasks = db.barrier_tasks.filter(function (t) { return t.host_id === h.id && !t.archived_at; })
         .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); })
-        .map(function (t) { return { id: t.id, category: t.category, title: t.title, reminder: t.reminder, cycle: t.cycle, days: t.days, used_at: t.used_at || null }; });
-      h.remaining = h.tasks.filter(function (t) { return !t.used_at; }).length;
+        .map(function (t) {
+          return {
+            id: t.id, category: t.category, title: t.title, reminder: t.reminder,
+            cycle: t.cycle || 'يومي', days: t.days || '', used_at: t.used_at || null,
+            used_date: t.used_date || null, available: barrierTaskAvailable(t, today)
+          };
+        });
+      h.remaining = h.tasks.filter(function (task) { return task.available; }).length;
       h.limit = limit;
     });
     return hosts;
   }
   function addBarrierHost(b) {
+    b = b || {};
     var title = String(b.title || '').trim();
     if (!title) throw new Error('اسم الحاجز مطلوب');
     var h = { id: uid(), title: title, sort: nextSort(db.barrier_hosts), created_at: now(), archived_at: null, used_at: null };
@@ -1857,11 +1889,15 @@
     if (!host || host.archived_at) throw new Error('الحاجز غير موجود أو مؤرشف');
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
+    var category = checkedChoice(b.category, ['عام', 'خوف', 'تسويف', 'طاقة'], 'تصنيف الحاجز', 'عام');
+    var taskCycle = checkedChoice(b.cycle, ['يومي', 'أسبوعي', 'مرة واحدة'], 'دورة الحاجز', 'يومي');
+    var reminder = String(b.reminder || '');
+    if (reminder.length > 1000) throw new Error('التذكير أطول من الحد المسموح');
     var taskDays = normalizeDays(b.days);
     var t = {
-      id: uid(), host_id: String(hostId), category: b.category || 'عام', title: title,
-      reminder: b.reminder || '', cycle: b.cycle || 'يومي', days: taskDays,
-      sort: nextSort(db.barrier_tasks), used_at: null
+      id: uid(), host_id: String(hostId), category: category, title: title,
+      reminder: reminder, cycle: taskCycle, days: taskDays,
+      sort: nextSort(db.barrier_tasks), used_at: null, used_date: null
     };
     db.barrier_tasks.push(t); save(); return clone(t);
   }
@@ -1869,18 +1905,19 @@
     var t = find(db.barrier_tasks, id);
     var host = t && find(db.barrier_hosts, t.host_id);
     if (!t || t.archived_at || !host || host.archived_at) throw new Error('مهمة الحاجز غير موجودة أو مؤرشفة');
+    if (!barrierTaskAvailable(t, todayStr())) throw new Error('هذه المهمة استُخدمت بالفعل خلال دورتها الحالية');
     t.used_at = now();
-    var all = active(db.barrier_tasks);
-    if (all.length && all.every(function (x) { return x.used_at; })) {
-      all.forEach(function (x) { x.used_at = null; });
-    }
+    t.used_date = todayStr();
+    host.used_at = t.used_at;
     save();
   }
   function resetBarrierTask(id) {
     var t = find(db.barrier_tasks, id);
     var host = t && find(db.barrier_hosts, t.host_id);
     if (!t || t.archived_at || !host || host.archived_at) throw new Error('مهمة الحاجز غير موجودة أو مؤرشفة');
+    if (!t.used_at) throw new Error('مهمة الحاجز غير مستخدمة حالياً');
     t.used_at = null;
+    t.used_date = null;
     save();
   }
 

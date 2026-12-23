@@ -1055,7 +1055,7 @@
     if (projectType === 'عادة' && projectDuration < 1) throw new Error('مدة مشروع العادة يجب أن تكون يوماً واحداً على الأقل');
     if (projectType === 'عادة' && !projectDays) throw new Error('حدد أيام ظهور العادة');
     var projectFlow = checkedChoice(b.flow, ['sequence', 'parallel'], 'طريقة ترتيب المشروع', 'sequence');
-    var projectLibraryIds = normalizedLibraryProjectIds(b.library_ids);
+    var projectLibraryIds = normalizedProjectLibraryIds(b.library_ids);
     var p = {
       id: uid(), name: name, type: projectType, goal_id: b.goal_id ? String(b.goal_id) : null,
       notes: String(b.notes || ''), color: b.color || '#B85C38',
@@ -1091,7 +1091,7 @@
     }
     if (nextType === 'عادة' && nextDuration < 1) throw new Error('مدة مشروع العادة يجب أن تكون يوماً واحداً على الأقل');
     if (nextType === 'عادة' && !nextDays) throw new Error('حدد أيام ظهور العادة');
-    var nextLibraryIds = b.library_ids === undefined ? null : normalizedLibraryProjectIds(b.library_ids);
+    var nextLibraryIds = b.library_ids === undefined ? null : normalizedProjectLibraryIds(b.library_ids);
 
     p.name = nextName;
     p.type = nextType;
@@ -1127,6 +1127,22 @@
       }
     });
     save();
+  }
+  function normalizedProjectLibraryIds(value) {
+    if (value == null) return [];
+    if (!Array.isArray(value)) throw new Error('قائمة المصادر المرتبطة بالمشروع غير صالحة');
+    var seen = Object.create(null);
+    return value.map(function (raw) {
+      var id = String(raw == null ? '' : raw).trim();
+      if (!id) throw new Error('معرّف مصدر مرتبط غير صالح');
+      var library = find(db.library, id);
+      if (!library || library.archived_at) throw new Error('المصدر المرتبط بالمشروع غير موجود أو مؤرشف');
+      return String(library.id);
+    }).filter(function (id) {
+      if (seen[id]) return false;
+      seen[id] = true;
+      return true;
+    });
   }
   function projectLibrarySync(projectId, oldIds, nextIds) {
     (oldIds || []).forEach(function (libId) {

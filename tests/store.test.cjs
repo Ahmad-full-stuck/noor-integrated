@@ -1321,3 +1321,25 @@ test('manual task subtask mode rejects unknown values without partial edits', as
   assert.equal(store.dump().data.tasks.find(item => item.id === task.id).title, 'مهمة بخطوات');
   assert.throws(() => store.addTask({ title: 'مهمة بنمط مجهول', subs_mode: 'random' }), /طريقة ترتيب الخطوات الفرعية/);
 });
+
+test('project and library source links remain reciprocal and reject invalid updates atomically', async () => {
+  const store = await freshStore();
+  const library = store.addLibrary({ title: 'مرجع للمشروع' });
+  const project = store.addProject({ name: 'مشروع مرتبط بالمكتبة', library_ids: [library.id, library.id] });
+  assert.deepEqual(project.library_ids, [library.id]);
+  assert.deepEqual(store.getLibrary().find(item => item.id === library.id).project_ids, [project.id]);
+  assert.equal(store.getProject(project.id).library.length, 1);
+
+  const archivedLibrary = store.addLibrary({ title: 'مصدر مؤرشف' });
+  store.archiveLibrary(archivedLibrary.id);
+  assert.throws(() => store.updateProject(project.id, {
+    name: 'اسم لا يجب أن يحفظ',
+    library_ids: [archivedLibrary.id]
+  }), /المصدر المرتبط بالمشروع/);
+  assert.equal(store.getProject(project.id).name, 'مشروع مرتبط بالمكتبة');
+  assert.deepEqual(store.getProject(project.id).library.map(item => item.id), [library.id]);
+
+  store.updateProject(project.id, { library_ids: [] });
+  assert.deepEqual(store.getProject(project.id).library, []);
+  assert.deepEqual(store.getLibrary().find(item => item.id === library.id).project_ids, []);
+});

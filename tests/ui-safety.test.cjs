@@ -148,6 +148,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   assert.ok(lockSource.includes('js/store.js?v=26'));
   assert.ok(appSource.includes('js/store.js?v=26'));
   assert.ok(indexSource.includes('js/lock.js?v=11'));
+  assert.ok(lockSource.includes('js/cloud-sync.js?v=3'));
   assert.ok(lockSource.includes('js/app.js?v=32'));
 });
 
@@ -235,7 +236,7 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
   assert.match(indexSource, /data-page="simulation"/);
   assert.match(indexSource, /css\/simulation\.css\?v=1/);
   assert.match(lockSource, /js\/app\.js\?v=32/);
-  assert.match(indexSource, /js\/lock\.js\?v=10/);
+  assert.match(indexSource, /js\/lock\.js\?v=11/);
   assert.match(appSource, /simulation: renderSimulation/);
   assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
   assert.match(appSource, /محاكاة خطتك تبدأ من حالة اليوم/);

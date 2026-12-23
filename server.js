@@ -235,7 +235,7 @@ async function handleApi(req, res, url) {
     if (match === undefined) {
       return sendJSON(res, 428, { error: 'رقم النسخة مطلوب قبل الحفظ', code: 'revision_required' });
     }
-    if (typeof match !== 'string' || !/^(0|[1-9]\\d*)$/.test(match) || !Number.isSafeInteger(Number(match))) {
+    if (typeof match !== 'string' || !/^(0|[1-9]\d*)$/.test(match) || !Number.isSafeInteger(Number(match))) {
       return sendJSON(res, 400, { error: 'رقم النسخة غير صالح', code: 'invalid_revision' });
     }
     const expectedRevision = Number(match);

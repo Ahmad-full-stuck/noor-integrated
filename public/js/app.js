@@ -1890,7 +1890,7 @@
       var base = new URL('.', global.location.href).href;
       var safeBase = base.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
       frame.srcdoc = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="' + safeBase + '"></head><body>' +
-        '<script src="js/simulation-runtime.js?v=1"><\/script>' +
+        '<script src="js/simulation-runtime.js?v=2"><\/script>' +
         '<script src="js/store.js?v=23"><\/script></body></html>';
       document.body.appendChild(frame);
     });
@@ -1924,6 +1924,7 @@
     var dateInput = $('#simStartDate');
     var startDate = dateInput ? dateInput.value : S.todayStr();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return toast('اختر تاريخ بداية صحيحاً', 'bad');
+    if (cfg.source === 'plan' && startDate < S.todayStr()) return toast('محاكاة خطتك تبدأ من اليوم أو تاريخ لاحق؛ لا يمكن إعادة بناء تاريخ قديم من لقطة حالية', 'bad');
     if (cfg.source === 'plan' && !(S.hasData && S.hasData())) return toast('لا توجد بيانات لمحاكاتها', 'bad');
     stopSimulationPlayback();
     state.simulation = {
@@ -2019,7 +2020,7 @@
       ? 'ستُستخدم نسخة مؤقتة من خطتك وإعداداتك ومشاريعك، دون تعديل الخزنة الأصلية.'
       : 'سيُنشأ سيناريو مستقل يتضمن مشروعاً متسلسلاً ومشروعاً متوازياً وعادات وراحة وتحديات.';
     var config = '<div class="sim-config-grid">' +
-      '<label class="sim-field"><span>بداية الرحلة</span><input class="input" id="simStartDate" type="date" value="' + esc(sim && sim.config ? sim.config.startDate : S.todayStr()) + '"></label>' +
+      '<label class="sim-field"><span>بداية الرحلة</span><input class="input" id="simStartDate" type="date" ' + (cfg.source === 'plan' ? 'min="' + esc(S.todayStr()) + '" ' : '') + 'value="' + esc(sim && sim.config ? sim.config.startDate : S.todayStr()) + '"></label>' +
       '<div class="sim-field"><span>مدى المحاكاة</span><div class="sim-choice-row">' + daysButtons + '</div></div>' +
       '</div><div class="sim-field"><span>أسلوب التنفيذ الافتراضي</span><div class="sim-profile-grid">' + profileButtons + '</div></div>' +
       '<div class="sim-field"><span>مصدر البيانات</span><div class="sim-source-grid">' + sourceButtons + '</div><p class="sim-source-note">' + sourceNote + '</p></div>' +

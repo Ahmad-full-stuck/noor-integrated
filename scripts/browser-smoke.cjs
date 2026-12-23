@@ -118,8 +118,90 @@ async function waitForServer(url, child, readOutput) {
     }
 
     assert.deepEqual(pageErrors, [], 'browser console/page errors must be empty');
+
+    // Verify the user's exact merge-import path in a separate, disposable browser profile.
+    const importContext = await browser.newContext({ reducedMotion: 'reduce' });
+    const importPage = await importContext.newPage();
+    const importErrors = [];
+    importPage.on('pageerror', error => importErrors.push(error.message));
+    importPage.on('console', message => {
+      if (message.type() === 'error') importErrors.push('console: ' + message.text());
+    });
+    await importPage.goto(baseUrl + '/', { waitUntil: 'domcontentloaded' });
+    await importPage.waitForFunction(
+      () => document.body.classList.contains('noor-unlocked') && window.NOOR_APP_READY === true,
+      null,
+      { timeout: 10000 }
+    );
+
+    await importPage.evaluate(() => {
+      const store = window.NoorStore;
+      const value = store.addValue({ name: 'الرياضة' });
+      store.addGoal({ title: 'مواي تاي', value_id: value.id, schedule_mode: 'undated' });
+      store.addTask({ title: 'مهمة اختبار يجب أن تبقى' });
+    });
+
+    const catalogBuffer = await fs.readFile(path.join(root, 'public', 'data', 'ahmad-goals.json'));
+    const importCatalog = async () => {
+      await importPage.locator('button[onclick="NoorApp.openSettings()"]').click();
+      await importPage.locator('#s-file').setInputFiles({
+        name: 'ahmad-goals.json',
+        mimeType: 'application/json',
+        buffer: catalogBuffer
+      });
+      await importPage.waitForFunction(() => {
+        const store = window.NoorStore;
+        return store.getValues().length === 9 && store.getGoals().length === 98;
+      }, null, { timeout: 8000 });
+    };
+
+    await importCatalog();
+    const afterFirstMerge = await importPage.evaluate(() => {
+      const store = window.NoorStore;
+      return {
+        values: store.getValues().length,
+        goals: store.getGoals().length,
+        retainedTask: store.dump().data.tasks.some(task => task.title === 'مهمة اختبار يجب أن تبقى'),
+        retainedExistingGoal: store.getGoals().filter(goal => goal.title === 'مواي تاي').length
+      };
+    });
+    assert.equal(afterFirstMerge.values, 9, 'catalog import should yield nine unique values');
+    assert.equal(afterFirstMerge.goals, 98, 'catalog import should yield 98 unique goals');
+    assert.equal(afterFirstMerge.retainedTask, true, 'catalog import must preserve unrelated existing tasks');
+    assert.equal(afterFirstMerge.retainedExistingGoal, 1, 'catalog import must skip an existing goal rather than duplicate it');
+
+    await importCatalog();
+    const afterSecondMerge = await importPage.evaluate(() => ({
+      values: window.NoorStore.getValues().length,
+      goals: window.NoorStore.getGoals().length
+    }));
+    assert.deepEqual(afterSecondMerge, { values: 9, goals: 98 }, 'repeating the same merge must be idempotent');
+
+    // A full backup is a different operation: it must ask before replacing the vault.
+    await importPage.locator('button[onclick="NoorApp.openSettings()"]').click();
+    const fullBackup = await importPage.evaluate(() => window.NoorStore.exportData());
+    await importPage.locator('#s-file').setInputFiles({
+      name: 'noor-backup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(fullBackup, 'utf8')
+    });
+    await importPage.getByText('استيراد نسخة احتياطية كاملة؟', { exact: true }).waitFor({ timeout: 5000 });
+    const beforeCancel = await importPage.evaluate(() => ({
+      values: window.NoorStore.getValues().length,
+      goals: window.NoorStore.getGoals().length
+    }));
+    assert.deepEqual(beforeCancel, { values: 9, goals: 98 }, 'full-backup selection must not mutate data before confirmation');
+    await importPage.getByRole('button', { name: 'إلغاء' }).click();
+    const afterCancel = await importPage.evaluate(() => ({
+      values: window.NoorStore.getValues().length,
+      goals: window.NoorStore.getGoals().length
+    }));
+    assert.deepEqual(afterCancel, { values: 9, goals: 98 }, 'canceling full-backup replacement must preserve the vault');
+    assert.deepEqual(importErrors, [], 'import flow must not raise browser errors');
+    await importContext.close();
+
     await context.close();
-    console.log('Browser smoke passed: ' + pages.length + ' sections × ' + viewports.length + ' viewport sizes.');
+    console.log('Browser smoke passed: ' + pages.length + ' sections × ' + viewports.length + ' viewport sizes, plus safe merge-import and full-backup confirmation.');
   } finally {
     if (browser) await browser.close();
     if (child.exitCode === null) {

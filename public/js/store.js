@@ -881,6 +881,13 @@
         if (!definition || definition.archived_at) throw new Error('مهمة المشروع مؤرشفة أو غير موجودة');
       }
     }
+    if (task.source === 'barrier') {
+      var barrierTask = find(db.barrier_tasks, task.src_id);
+      var barrierHost = find(db.barrier_hosts, task.host_id);
+      if (!barrierTask || barrierTask.archived_at || !barrierHost || barrierHost.archived_at) {
+        throw new Error('مهمة الحاجز أو الحاجز غير موجود أو مؤرشف');
+      }
+    }
     return task;
   }
   function addTask(b) {

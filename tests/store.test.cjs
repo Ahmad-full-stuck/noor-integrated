@@ -1729,3 +1729,32 @@ test('generated project occurrences cannot be detached from their source project
   assert.equal(unchanged.project_id, sourceProject.id);
   assert.equal(store.getProject(sourceProject.id).tasks.find(item => item.id === definition.id).title, 'مهمة مرتبطة بالمصدر');
 });
+
+test('project task sources are normalized and malformed source edits are atomic', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع المصادر' });
+  assert.throws(() => store.addProjectTask(project.id, {
+    title: 'مهمة بمصدر مفقود', sources: [null]
+  }), /مصدر غير صالح/);
+  assert.throws(() => store.addProjectTask(project.id, {
+    title: 'مهمة بمصدر طويل', sources: [{ title: 'مرجع', url: 'x'.repeat(4097) }]
+  }), /أطول من الحد/);
+
+  const task = store.addProjectTask(project.id, {
+    title: 'مهمة لها مصدر',
+    sources: [
+      { title: 'مرجع أول', url: 'https://example.com' },
+      { title: '', url: '' }
+    ]
+  });
+  assert.equal(task.sources.length, 1);
+  assert.equal(task.sources[0].title, 'مرجع أول');
+
+  assert.throws(() => store.updateProjectTask(task.id, {
+    title: 'عنوان لا يجب حفظه', sources: [null]
+  }), /مصدر غير صالح/);
+  const unchanged = store.getProject(project.id).tasks.find(item => item.id === task.id);
+  assert.equal(unchanged.title, 'مهمة لها مصدر');
+  assert.equal(unchanged.sources.length, 1);
+  assert.equal(unchanged.sources[0].title, 'مرجع أول');
+});

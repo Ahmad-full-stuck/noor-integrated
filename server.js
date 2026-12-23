@@ -227,7 +227,15 @@ function isValidSnapshotData(data) {
   }
   for (const task of data.project_tasks || []) {
     if (task.subtasks !== undefined && (!Array.isArray(task.subtasks) || !isValidSubtaskRows(task.subtasks))) return false;
-    if (task.sources !== undefined && (!Array.isArray(task.sources) || task.sources.length > 200)) return false;
+    if (task.sources !== undefined &&
+        (!Array.isArray(task.sources) || task.sources.length > 200 ||
+         task.sources.some(source => !isRecord(source) ||
+           (source.title !== undefined && typeof source.title !== 'string') ||
+           (source.url !== undefined && typeof source.url !== 'string') ||
+           (source.type !== undefined && typeof source.type !== 'string') ||
+           String(source.title || '').length > 2000 ||
+           String(source.url || '').length > 4096 ||
+           String(source.type || '').length > 80))) return false;
   }
   return true;
 }

@@ -208,8 +208,9 @@
       if (task.subtasks !== undefined && !validateSubtaskRows(task.subtasks, 0)) {
         throw new Error('شجرة خطوات مهمة المشروع تحتوي بنية أو عمقاً غير صالح.');
       }
-      if (task.sources !== undefined && (!Array.isArray(task.sources) || task.sources.length > 200)) {
-        throw new Error('مصادر مهمة المشروع غير صالحة.');
+      if (task.sources !== undefined) {
+        try { normalizeProjectTaskSources(task.sources); }
+        catch (_) { throw new Error('مصادر مهمة المشروع غير صالحة.'); }
       }
     });
     (Array.isArray(data.projects) ? data.projects : []).forEach(function (project) {
@@ -493,6 +494,37 @@
       if (!seen[day]) { seen[day] = true; days.push(day); }
     });
     return days.sort(function (a, b) { return a - b; }).join(',');
+  }
+  function normalizeProjectTaskSources(value) {
+    if (value == null) return [];
+    if (!Array.isArray(value) || value.length > 200) {
+      throw new Error('قائمة مصادر المهمة غير صالحة أو تجاوزت الحد المسموح');
+    }
+    return value.map(function (source) {
+      if (!source || typeof source !== 'object' || Array.isArray(source)) {
+        throw new Error('يوجد مصدر غير صالح داخل المهمة');
+      }
+      var type = source.type == null || source.type === '' ? 'link' : String(source.type);
+      var title = String(source.title == null ? '' : source.title).trim();
+      var url = String(source.url == null ? '' : source.url).trim();
+      if (title.length > 2000 || url.length > 4096 || type.length > 80) {
+        throw new Error('بيانات مصدر المهمة أطول من الحد المسموح');
+      }
+      if (!title && !url) return null;
+      return { type: type, title: title, url: url };
+    }).filter(Boolean);
+  }
+  function safeProjectTaskSources(value) {
+    if (!Array.isArray(value)) return [];
+    return value.filter(function (source) {
+      return !!source && typeof source === 'object' && !Array.isArray(source);
+    }).slice(0, 200).map(function (source) {
+      return {
+        type: String(source.type || 'link').slice(0, 80),
+        title: String(source.title || '').slice(0, 2000),
+        url: String(source.url || '').slice(0, 4096)
+      };
+    }).filter(function (source) { return source.title || source.url; });
   }
   function projectName(pid) {
     var p = find(db.projects, pid);
@@ -1431,7 +1463,7 @@
       subtasks: normalizeSubs(b.subtasks, []),
       subtasks_mode: subtasksMode,
       subtasks_required: b.subtasks_required !== false,
-      sources: Array.isArray(b.sources) ? clone(b.sources) : [],
+      sources: normalizeProjectTaskSources(b.sources),
       completed_at: null, hours: Math.max(0, num(b.hours, 0)),
       sort: nextSort(db.project_tasks.filter(function (x) { return String(x.project_id) === String(projectId); }))
     };
@@ -1468,7 +1500,8 @@
       if (projectTaskDone(id) < t.times) t.completed_at = null;
     }
     if (b.subtasks !== undefined) t.subtasks = normalizeSubs(b.subtasks, t.subtasks || []);
-    if (b.sources !== undefined) t.sources = Array.isArray(b.sources) ? clone(b.sources) : [];
+    var nextSources = b.sources === undefined ? null : normalizeProjectTaskSources(b.sources);
+    if (nextSources !== null) t.sources = nextSources;
     if (b.hours !== undefined) t.hours = Math.max(0, num(b.hours, 0));
     if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) t.completed_at = null;
     syncProjectCompletion(t.project_id);

@@ -149,10 +149,23 @@ async function waitForServer(url, child, readOutput) {
         mimeType: 'application/json',
         buffer: catalogBuffer
       });
-      await importPage.waitForFunction(() => {
-        const store = window.NoorStore;
-        return store.getValues().length === 9 && store.getGoals().length === 98;
-      }, null, { timeout: 8000 });
+      try {
+        await importPage.waitForFunction(() => {
+          const store = window.NoorStore;
+          return store.getValues().length === 9 && store.getGoals().length === 98;
+        }, null, { timeout: 8000 });
+      } catch (error) {
+        const diagnostic = await importPage.evaluate(() => ({
+          storeReady: !!window.NoorStore,
+          values: window.NoorStore ? window.NoorStore.getValues().map(value => value.name) : [],
+          goals: window.NoorStore ? window.NoorStore.getGoals().length : null,
+          modalTitle: document.getElementById('modalTitle')?.textContent || '',
+          modalText: document.getElementById('modalBody')?.innerText || '',
+          toastText: document.getElementById('toasts')?.innerText || '',
+          fileInput: !!document.getElementById('s-file')
+        }));
+        throw new Error('Catalog import did not finish. UI diagnostic: ' + JSON.stringify(diagnostic) + '. ' + error.message);
+      }
     };
 
     await importCatalog();

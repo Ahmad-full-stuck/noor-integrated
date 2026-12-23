@@ -1002,16 +1002,23 @@
     }
     return task;
   }
+  function activeProjectReference(projectId) {
+    if (projectId == null || projectId === '') return null;
+    var project = find(db.projects, projectId);
+    if (!project || project.archived_at) throw new Error('المشروع المرتبط بالمهمة غير موجود أو مؤرشف');
+    return String(project.id);
+  }
   function addTask(b) {
     b = b || {};
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var taskDate = String(b.date || todayStr());
     if (!validDateString(taskDate)) throw new Error('تاريخ المهمة غير صالح');
+    var projectId = activeProjectReference(b.project_id);
     var taskSubsMode = checkedChoice(b.subs_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
     var t = {
       id: uid(), date: taskDate, title: title, desc: String(b.desc || ''),
-      project_id: b.project_id ? String(b.project_id) : null,
+      project_id: projectId,
       source: 'manual', done: 0, carried: 0,
       subs: normalizeSubs(b.subs, [], { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode }),
       subs_mode: taskSubsMode, subs_source: String(b.subs_source || ''),
@@ -1023,7 +1030,14 @@
   function updateTask(id, b) {
     b = b || {};
     var t = find(db.tasks, id);
-    if (!t || t.archived_at) throw new Error('المهمة غير موجودة أو مؤرشفة');
+    assertActiveDailyTask(t);
+    var nextTitle = b.title === undefined ? null : String(b.title || '').trim();
+    if (nextTitle !== null && !nextTitle) throw new Error('عنوان المهمة مطلوب');
+    var nextProjectId = b.project_id === undefined ? null : activeProjectReference(b.project_id);
+    if (b.project_id !== undefined && ['project', 'study', 'project_habit'].indexOf(t.source) >= 0 &&
+        String(nextProjectId || '') !== String(t.project_id || '')) {
+      throw new Error('لا يمكن نقل مهمة مولّدة إلى مشروع آخر؛ عدّل المشروع الأصلي من قسم المشاريع');
+    }
     var nextDate = null;
     if (b.date !== undefined) {
       nextDate = String(b.date || '');
@@ -1032,9 +1046,9 @@
     var nextSubsMode = b.subs_mode === undefined ? null
       : checkedChoice(b.subs_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
     var parentProjectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
-    if (b.title !== undefined) t.title = String(b.title || '').trim() || t.title;
+    if (nextTitle !== null) t.title = nextTitle;
     if (b.desc !== undefined) t.desc = String(b.desc || '');
-    if (b.project_id !== undefined) t.project_id = b.project_id ? String(b.project_id) : null;
+    if (b.project_id !== undefined) t.project_id = nextProjectId;
     if (nextDate !== null) t.date = nextDate;
     if (b.subs !== undefined || b.optional_subs !== undefined) {
       var nextSubs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,

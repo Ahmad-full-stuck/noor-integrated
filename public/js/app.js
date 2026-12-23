@@ -393,6 +393,7 @@
     var tasks = S.daily().tasks;
     var t = id ? tasks.find(function (x) { return String(x.id) === String(id); }) : null;
     var projects = S.getProjects();
+    var canRelinkProject = !t || (t.source || 'manual') === 'manual';
     openModal(t ? 'تعديل المهمة' : 'مهمة جديدة',
       '<div class="field"><label>العنوان</label><input class="input" id="t-title" value="' + esc(t ? t.title : '') + '" placeholder="ماذا تريد أن تنجز؟"></div>' +
       '<div class="field"><label>ملاحظات</label><textarea class="input" id="t-desc" rows="3">' + esc(t ? t.desc : '') + '</textarea></div>' +
@@ -404,9 +405,9 @@
       '</div><button type="button" class="btn btn-xs btn-ghost" onclick="NoorApp.addNestedSubtaskRow(this,\'task\')">+ إضافة خطوة فرعية</button>' +
       '<p class="count">يمكن إضافة خطوات داخل كل خطوة، وتحديد المطلوب والاختياري وترتيب التنفيذ في كل مستوى.</p></div>' +
       '<div class="field"><label>مصدر عام للخطوات (اختياري)</label><input class="input" id="t-subsource" value="' + esc(t ? t.subs_source || '' : '') + '"></div>' +
-      '<div class="field"><label>المشروع</label><select class="input" id="t-project"><option value="">بدون مشروع</option>' +
+      '<div class="field"><label>المشروع</label><select class="input" id="t-project"' + (canRelinkProject ? '' : ' disabled') + '><option value="">بدون مشروع</option>' +
         projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (t && String(t.project_id) === String(p.id) ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') +
-      '</select></div>' +
+      '</select>' + (canRelinkProject ? '' : '<p class="muted">يرتبط المشروع بهذه المهمة تلقائياً من تعريفها الأصلي، ويمكن تغيير ذلك من قسم المشاريع.</p>') + '</div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveTask(' + (t ? jsString(t.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }

@@ -1691,3 +1691,39 @@ test('restore rejects malformed nested subtask sources and excessive depth witho
   assert.throws(() => store.restore(tooDeep), /شجرة الخطوات الفرعية/);
   assert.equal(JSON.stringify(store.dump().data), before);
 });
+
+test('manual tasks reject missing or archived project links and keep edits atomic', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.addTask({ title: 'مهمة بمشروع مفقود', project_id: 'missing-project' }), /المشروع المرتبط بالمهمة/);
+
+  const project = store.addProject({ name: 'مشروع للربط' });
+  const task = store.addTask({ title: 'مهمة مرتبطة', project_id: project.id });
+  assert.equal(store.dump().data.tasks.find(item => item.id === task.id).project_id, project.id);
+
+  const archived = store.addProject({ name: 'مشروع سيؤرشف' });
+  store.archiveProject(archived.id);
+  assert.throws(() => store.addTask({ title: 'مهمة بمشروع مؤرشف', project_id: archived.id }), /المشروع المرتبط بالمهمة/);
+  assert.throws(() => store.updateTask(task.id, { title: 'عنوان جزئي لا يحفظ', project_id: 'missing-project' }), /المشروع المرتبط بالمهمة/);
+  assert.throws(() => store.updateTask(task.id, { title: '   ' }), /عنوان المهمة/);
+  const unchanged = store.dump().data.tasks.find(item => item.id === task.id);
+  assert.equal(unchanged.title, 'مهمة مرتبطة');
+  assert.equal(unchanged.project_id, project.id);
+});
+
+test('generated project occurrences cannot be detached from their source project through the daily editor', async () => {
+  const store = await freshStore();
+  const sourceProject = store.addProject({ name: 'المشروع الأصلي' });
+  const otherProject = store.addProject({ name: 'مشروع بديل' });
+  const definition = store.addProjectTask(sourceProject.id, {
+    title: 'مهمة مرتبطة بالمصدر', days: '0,1,2,3,4,5,6'
+  });
+  const occurrence = store.daily().tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  assert.ok(occurrence);
+  assert.throws(() => store.updateTask(occurrence.id, {
+    title: 'عنوان لا يجب حفظه', project_id: otherProject.id
+  }), /لا يمكن نقل مهمة مولّدة/);
+  const unchanged = store.daily().tasks.find(item => item.id === occurrence.id);
+  assert.equal(unchanged.title, 'مهمة مرتبطة بالمصدر');
+  assert.equal(unchanged.project_id, sourceProject.id);
+  assert.equal(store.getProject(sourceProject.id).tasks.find(item => item.id === definition.id).title, 'مهمة مرتبطة بالمصدر');
+});

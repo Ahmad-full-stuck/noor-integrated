@@ -691,8 +691,9 @@
         done: hasJournal ? 1 : 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
       });
       generated++;
-    } else if (!journalTask.archived_at && hasJournal && !journalTask.done) {
-      journalTask.done = 1;
+    } else if (!journalTask.archived_at) {
+      /* كتابة اليوميات تُحتسب من وجود تدوينة يومية نشطة، لا من علامة قديمة بقيت بعد أرشفتها. */
+      journalTask.done = hasJournal ? 1 : 0;
     }
 
     var tasks = db.tasks.filter(function (t) {
@@ -739,9 +740,12 @@
         };
       });
 
-    var habits = db.habit_occ.filter(function (o) { return o.date === today; }).map(function (o) {
+    var habits = db.habit_occ.filter(function (o) {
+      var habit = find(db.habits, o.habit_id);
+      return o.date === today && !!(habit && !habit.archived_at);
+    }).map(function (o) {
       var h = find(db.habits, o.habit_id);
-      return { id: o.id, habit_id: o.habit_id, title: h ? h.title : 'عادة', done: !!o.done, date: o.date };
+      return { id: o.id, habit_id: o.habit_id, title: h.title, done: !!o.done, date: o.date };
     });
 
     save();
@@ -1075,7 +1079,10 @@
     });
     db.tasks.forEach(function (task) {
       if (String(task.project_id) === String(id) &&
-          (task.source === 'project' || task.source === 'study' || task.source === 'project_habit') && !task.archived_at) task.archived_at = at;
+          (task.source === 'project' || task.source === 'study' || task.source === 'project_habit') && !task.archived_at) {
+        task.archived_at = at;
+        task.archived_with_project = String(id);
+      }
     });
     save();
   }
@@ -1207,12 +1214,15 @@
   }
   function archiveProjectTask(id) {
     var t = find(db.project_tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    if (!t || t.archived_at) throw new Error('المهمة غير موجودة أو مؤرشفة');
     var at = now();
     t.archived_at = at;
     delete t.archived_with_project;
     db.tasks.forEach(function (task) {
-      if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) task.archived_at = at;
+      if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) {
+        task.archived_at = at;
+        task.archived_with_project_task = String(id);
+      }
     });
     syncProjectCompletion(t.project_id);
     save();
@@ -1424,7 +1434,12 @@
     if (nextDays !== null) h.days = nextDays;
     save(); return clone(h);
   }
-  function archiveHabit(id) { var h = find(db.habits, id); if (h) { h.archived_at = now(); save(); } }
+  function archiveHabit(id) {
+    var h = find(db.habits, id);
+    if (!h || h.archived_at) throw new Error('العادة غير موجودة أو مؤرشفة');
+    h.archived_at = now();
+    save();
+  }
 
   /* ===== كسر الحدود ===== */
   function getBarriers() {
@@ -1683,7 +1698,20 @@
     var r = { id: uid(), title: title, sort: nextSort(db.rest_tasks), archived_at: null };
     db.rest_tasks.push(r); save(); return clone(r);
   }
-  function archiveRestTask(id) { var r = find(db.rest_tasks, id); if (r) { r.archived_at = now(); save(); } }
+  function archiveRestTask(id) {
+    var r = find(db.rest_tasks, id);
+    if (!r || r.archived_at) throw new Error('مهمة العطلة غير موجودة أو مؤرشفة');
+    var at = now();
+    r.archived_at = at;
+    db.tasks.forEach(function (task) {
+      if (task.source === 'rest' && String(task.src_id) === String(id) &&
+          task.date === todayStr() && !task.archived_at) {
+        task.archived_at = at;
+        task.archived_with_rest_task = String(id);
+      }
+    });
+    save();
+  }
 
   /* ===== التدوين والمعرفة ===== */
   function getJournal(type, space) {
@@ -2144,13 +2172,47 @@
     var item = find(tables[type] || [], id);
     if (!item) throw new Error('العنصر المؤرشف غير موجود');
     var restoredArchiveStamp = item.archived_at;
+    if (type === 'مهمة مشروع') {
+      var ownerProject = find(db.projects, item.project_id);
+      if (!ownerProject || ownerProject.archived_at) {
+        throw new Error('استعد المشروع أولاً قبل استعادة مهمة داخله');
+      }
+    }
     item.archived_at = null;
-    if (type === 'مهمة مشروع') delete item.archived_with_project;
+    if (type === 'مهمة مشروع') {
+      delete item.archived_with_project;
+      db.tasks.forEach(function (task) {
+        if (task.source === 'project' && String(task.src_id) === String(id) &&
+            String(task.archived_with_project_task || '') === String(id)) {
+          task.archived_at = null;
+          delete task.archived_with_project_task;
+        }
+      });
+    }
+    if (type === 'مهمة عطلة') {
+      db.tasks.forEach(function (task) {
+        if (task.source === 'rest' && String(task.src_id) === String(id) && task.date === todayStr() &&
+            String(task.archived_with_rest_task || '') === String(id)) {
+          task.archived_at = null;
+          delete task.archived_with_rest_task;
+        }
+      });
+    }
     if (type === 'مشروع') {
       db.project_tasks.forEach(function (task) {
         var explicitlyGrouped = String(task.archived_with_project || '') === String(id);
         var legacyGrouped = !task.archived_with_project && task.archived_at === restoredArchiveStamp;
         if (String(task.project_id) === String(id) && (explicitlyGrouped || legacyGrouped)) {
+          task.archived_at = null;
+          delete task.archived_with_project;
+        }
+      });
+      db.tasks.forEach(function (task) {
+        var explicitlyGrouped = String(task.archived_with_project || '') === String(id);
+        var legacyGrouped = !task.archived_with_project && task.archived_at === restoredArchiveStamp;
+        if (String(task.project_id) === String(id) &&
+            ['project', 'study', 'project_habit'].indexOf(task.source) >= 0 &&
+            (explicitlyGrouped || legacyGrouped)) {
           task.archived_at = null;
           delete task.archived_with_project;
         }

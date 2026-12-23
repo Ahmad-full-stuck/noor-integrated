@@ -1213,3 +1213,81 @@ test('weekday inputs are normalized strictly and rejected atomically when malfor
   const host = store.addBarrierHost({ title: 'حاجز الأيام' });
   assert.throws(() => store.addBarrierTask(host.id, { title: 'مهمة حاجز يوم خطأ', days: '-1' }), /أرقاماً من 0 إلى 6/);
 });
+
+test('archived habits disappear from today and return without duplicate occurrences when restored', async () => {
+  const instant = new Date('2027-01-04T12:00:00.000Z').getTime();
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+  }
+  const store = createStore(FixedDate);
+  await store.ready;
+  store.setSettings({ rest_day: 7 });
+  const habit = store.addHabit({ title: 'عادة تظهر اليوم' });
+  const first = store.daily().habits.find(item => item.habit_id === habit.id);
+  assert.ok(first);
+
+  store.archiveHabit(habit.id);
+  assert.equal(store.daily().habits.some(item => item.habit_id === habit.id), false);
+  store.restoreArchived('عادة', habit.id);
+
+  const restored = store.daily().habits.filter(item => item.habit_id === habit.id);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].id, first.id);
+});
+
+test('archiving and restoring a rest-task definition hides and restores only its current-day occurrence', async () => {
+  const instant = new Date('2027-01-04T12:00:00.000Z').getTime();
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+  }
+  const store = createStore(FixedDate);
+  await store.ready;
+  store.setSettings({ rest_day: 1 });
+  const definition = store.addRestTask({ title: 'مهمة عطلة قابلة للاستعادة' });
+  const first = store.daily().tasks.find(item => item.source === 'rest' && item.src_id === definition.id);
+  assert.ok(first);
+
+  store.archiveRestTask(definition.id);
+  assert.equal(store.daily().tasks.some(item => item.source === 'rest' && item.src_id === definition.id), false);
+  store.restoreArchived('مهمة عطلة', definition.id);
+  const restored = store.daily().tasks.filter(item => item.source === 'rest' && item.src_id === definition.id);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].id, first.id);
+});
+
+test('restoring a project restores the occurrences archived by that project without duplicates', async () => {
+  const store = await freshStore();
+  store.setSetting('rest_day', 7);
+  const project = store.addProject({ name: 'مشروع استعادة كل عناصره' });
+  const definition = store.addProjectTask(project.id, { title: 'مهمة اليوم', days: '0,1,2,3,4,5,6' });
+  const first = store.daily().tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  assert.ok(first);
+
+  store.archiveProject(project.id);
+  assert.equal(store.daily().tasks.some(item => item.source === 'project' && item.src_id === definition.id), false);
+  store.restoreArchived('مشروع', project.id);
+
+  const restored = store.daily().tasks.filter(item => item.source === 'project' && item.src_id === definition.id);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].id, first.id);
+});
+
+test('archiving a daily journal entry reopens the journal task until an active entry exists', async () => {
+  const store = await freshStore();
+  const entry = store.addJournal({ body: 'سجل اليوم' });
+  const first = store.daily().tasks.find(item => item.source === 'journal');
+  assert.ok(first && first.done);
+
+  store.archiveJournal(entry.id);
+  const afterArchive = store.daily().tasks.find(item => item.source === 'journal');
+  assert.ok(afterArchive);
+  assert.equal(afterArchive.done, false);
+
+  const second = store.addJournal({ body: 'سجل اليوم بعد التعديل' });
+  const afterNewEntry = store.daily().tasks.find(item => item.source === 'journal');
+  assert.equal(afterNewEntry.done, true);
+  store.deleteJournal(second.id);
+  assert.equal(store.daily().tasks.find(item => item.source === 'journal').done, false);
+});

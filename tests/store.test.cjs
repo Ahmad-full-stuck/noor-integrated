@@ -1105,3 +1105,25 @@ test('local storage failures are surfaced and clear after persistence recovers',
   assert.equal(store.sync.status().local_error, '');
   assert.ok(JSON.parse(values.get('noor_integrated_v1')).tasks.some(item => item.title === 'مهمة بعد استعادة التخزين'));
 });
+
+test('archiving a linked challenge releases its reward condition and restoring it restores the link', async () => {
+  const store = await freshStore();
+  const task = store.addTask({ title: 'مهمة التحدي' });
+  const challenge = store.addChallenge({ title: 'تحدٍ مشروط', task_id: task.id, days: 7 });
+  const desire = store.addDesire({ text: 'مكافأة مرتبطة', target_pct: 80, challenge_id: challenge.id });
+
+  const before = store.getDesires().find(item => item.id === desire.id);
+  assert.equal(before.challenge_id, challenge.id);
+  assert.equal(before.challenge_done, false);
+
+  store.archiveChallenge(challenge.id);
+  const whileArchived = store.getDesires().find(item => item.id === desire.id);
+  assert.equal(whileArchived.challenge_id, null);
+  assert.equal(whileArchived.challenge_title, '');
+
+  store.restoreArchived('تحدٍ', challenge.id);
+  const afterRestore = store.getDesires().find(item => item.id === desire.id);
+  assert.equal(afterRestore.challenge_id, challenge.id);
+  assert.equal(afterRestore.challenge_title, 'تحدٍ مشروط');
+  assert.equal(afterRestore.challenge_done, false);
+});

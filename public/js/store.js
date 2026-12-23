@@ -1451,10 +1451,13 @@
   }
   function getDesires() {
     return active(db.desires).map(function (d) {
-      var c = find(db.challenges, d.challenge_id);
+      var linked = find(db.challenges, d.challenge_id);
+      /* An archived or missing challenge no longer blocks an otherwise earned reward.
+         Keep the stored historical ID so restoring that challenge restores the link too. */
+      var c = linked && !linked.archived_at ? linked : null;
       return {
         id: d.id, text: d.text, week_start: d.week_start || weekStart(todayStr()),
-        target_pct: num(d.target_pct, 80), challenge_id: d.challenge_id || null,
+        target_pct: num(d.target_pct, 80), challenge_id: c ? d.challenge_id : null,
         challenge_title: c ? c.title : '', challenge_done: c ? !!c.done_at : false,
         archived_at: d.archived_at || null
       };

@@ -16,6 +16,13 @@
   var internalKeys = new Set(['noor_dirty', 'noor_last_change', 'noor_unlocked']);
   var syncTimer = null;
 
+  function normalizedRevision(value) {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    if (typeof value === 'string' && !/^(0|[1-9]\d*)$/.test(value)) return null;
+    var parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
+
   function encode64(bytes) {
     var bin = '';
     for (var i = 0; i < bytes.length; i += 0x8000) {
@@ -243,8 +250,8 @@
 
   function rememberEncrypted(envelope, nextRevision, pending) {
     var previousRevision = revision;
-    var next = Number.isSafeInteger(Number(nextRevision)) && Number(nextRevision) >= 0
-      ? Number(nextRevision) : revision;
+    var normalized = normalizedRevision(nextRevision);
+    var next = normalized === null ? revision : normalized;
     var record = {
       format: 'noor-local-cache-v1',
       email: accountEmail,
@@ -315,7 +322,8 @@
     accountEmail = String(email || '').toLowerCase();
     wrapSalt = String(salt || '');
     wrappedKey = wrapped;
-    if (Number.isSafeInteger(Number(nextRevision))) revision = Number(nextRevision);
+    var normalized = normalizedRevision(nextRevision);
+    if (normalized !== null) revision = normalized;
     saveVaultMeta();
   }
 
@@ -348,7 +356,8 @@
     accountEmail = nextEmail;
     wrapSalt = String(salt || '');
     wrappedKey = wrapped;
-    revision = Number.isSafeInteger(Number(nextRevision)) ? Number(nextRevision) : 0;
+    var normalized = normalizedRevision(nextRevision);
+    revision = normalized === null ? 0 : normalized;
     online = !!isOnline;
     saveVaultMeta();
   }
@@ -458,7 +467,10 @@
   }
 
   function getRevision() { return revision; }
-  function setRevision(value) { if (Number.isSafeInteger(Number(value)) && Number(value) >= 0) revision = Number(value); }
+  function setRevision(value) {
+    var normalized = normalizedRevision(value);
+    if (normalized !== null) revision = normalized;
+  }
   function setOnline(value) { online = !!value; }
   function isOnline() { return online; }
   function isUnlocked() { return !!dataKey; }

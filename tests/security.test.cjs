@@ -233,3 +233,24 @@ test('restoring encrypted client state replaces stale volatile keys and ignores 
   assert.equal(h.root.localStorage.getItem('current_device_filter'), 'today',
     'an invalid array payload must not erase valid in-memory state');
 });
+
+test('vault revision remains nonnegative and safe across metadata and activation', async () => {
+  const h = createSecurity();
+  const prepared = await h.security.prepareSetup('A strong test password 2026!');
+  h.security.activate(prepared.key, 'owner@example.test', prepared.wrap_salt, prepared.wrapped_key, 5, true);
+  assert.equal(h.security.getRevision(), 5);
+
+  h.security.setVaultMeta('owner@example.test', prepared.wrap_salt, prepared.wrapped_key, -1);
+  assert.equal(h.security.getRevision(), 5, 'negative metadata must not lower the active revision');
+  h.security.setRevision(-10);
+  assert.equal(h.security.getRevision(), 5, 'negative server values must be ignored');
+  h.security.setRevision('1.5');
+  assert.equal(h.security.getRevision(), 5, 'fractional strings must be ignored');
+  h.security.setRevision(Number.MAX_SAFE_INTEGER + 1);
+  assert.equal(h.security.getRevision(), 5, 'unsafe integers must be ignored');
+
+  h.security.activate(prepared.key, 'owner@example.test', prepared.wrap_salt, prepared.wrapped_key, -1, true);
+  assert.equal(h.security.getRevision(), 0, 'activation must fall back to the initial safe revision');
+  h.security.setRevision('12');
+  assert.equal(h.security.getRevision(), 12);
+});

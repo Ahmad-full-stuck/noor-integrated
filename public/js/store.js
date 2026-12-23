@@ -691,9 +691,8 @@
         done: hasJournal ? 1 : 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
       });
       generated++;
-    } else if (!journalTask.archived_at) {
-      /* كتابة اليوميات تُحتسب من وجود تدوينة يومية نشطة، لا من علامة قديمة بقيت بعد أرشفتها. */
-      journalTask.done = hasJournal ? 1 : 0;
+    } else if (!journalTask.archived_at && hasJournal && !journalTask.done) {
+      journalTask.done = 1;
     }
 
     var tasks = db.tasks.filter(function (t) {
@@ -1732,7 +1731,19 @@
       return (b.date || '').localeCompare(a.date || '') || (b.created_at || '').localeCompare(a.created_at || '');
     });
   }
+  function syncJournalTaskForDate(date, resetWhenEmpty) {
+    var activeEntry = db.journal.some(function (entry) {
+      return entry.date === date && entry.type === 'يومية' && !entry.archived_at;
+    });
+    var task = db.tasks.find(function (item) {
+      return item.date === date && item.source === 'journal' && !item.archived_at;
+    });
+    if (!task) return;
+    if (activeEntry) task.done = 1;
+    else if (resetWhenEmpty) task.done = 0;
+  }
   function addJournal(b) {
+    b = b || {};
     var body = String(b.body || '').trim();
     if (!body) throw new Error('المحتوى مطلوب');
     var journalDate = String(b.date || todayStr());
@@ -1745,7 +1756,9 @@
       period_start: b.period_start || '', period_end: b.period_end || '',
       created_at: now()
     };
-    db.journal.push(j); save(); return clone(j);
+    db.journal.push(j);
+    if (j.type === 'يومية') syncJournalTaskForDate(j.date, false);
+    save(); return clone(j);
   }
   function archiveJournal(id) {
     var key = String(id);
@@ -1756,13 +1769,21 @@
       var entry = find(db.journal, key);
       if (!entry) throw new Error('التدوينة غير موجودة');
       entry.archived_at = now();
+      if (entry.type === 'يومية') syncJournalTaskForDate(entry.date, true);
     }
     save();
   }
   function deleteJournal(id) {
     var key = String(id);
-    if (key.indexOf('cap-') === 0) db.captures = db.captures.filter(function (x) { return String(x.id) !== key.slice(4); });
-    else db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
+    if (key.indexOf('cap-') === 0) {
+      db.captures = db.captures.filter(function (x) { return String(x.id) !== key.slice(4); });
+    } else {
+      var entry = find(db.journal, key);
+      var entryDate = entry && entry.date;
+      var wasDaily = entry && entry.type === 'يومية';
+      db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
+      if (wasDaily && entryDate) syncJournalTaskForDate(entryDate, true);
+    }
     save();
   }
 

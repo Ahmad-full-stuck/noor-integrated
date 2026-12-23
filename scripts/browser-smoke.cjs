@@ -144,6 +144,7 @@ async function waitForServer(url, child, readOutput) {
     const catalogBuffer = await fs.readFile(path.join(root, 'public', 'data', 'ahmad-goals.json'));
     const importCatalog = async () => {
       await importPage.locator('button[onclick="NoorApp.openSettings()"]').click();
+      await importPage.getByRole('button', { name: 'استيراد ملف' }).click();
       await importPage.locator('#s-file').setInputFiles({
         name: 'ahmad-goals.json',
         mimeType: 'application/json',
@@ -193,6 +194,7 @@ async function waitForServer(url, child, readOutput) {
     // A full backup is a different operation: it must ask before replacing the vault.
     await importPage.locator('button[onclick="NoorApp.openSettings()"]').click();
     const fullBackup = await importPage.evaluate(() => window.NoorStore.exportData());
+    await importPage.getByRole('button', { name: 'استيراد ملف' }).click();
     await importPage.locator('#s-file').setInputFiles({
       name: 'noor-backup.json',
       mimeType: 'application/json',

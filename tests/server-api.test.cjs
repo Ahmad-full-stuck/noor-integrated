@@ -119,6 +119,11 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
     });
     assert.equal(malformedCollections.status, 400);
 
+    const initialInfo = await fetch(base + '/api/sync/info', { headers: { 'X-Noor-Client': '1' } });
+    const initialMeta = await initialInfo.json();
+    assert.equal(initialMeta.exists, false);
+    assert.equal(initialMeta.revision, 0);
+
     const snapshot = {
       app: 'noor',
       version: 3,
@@ -129,26 +134,54 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
         projects: []
       }
     };
+    const writeHeaders = { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' };
+    const missingRevision = await fetch(base + '/api/sync', {
+      method: 'POST', headers: writeHeaders, body: JSON.stringify(snapshot)
+    });
+    assert.equal(missingRevision.status, 428);
+
     const written = await fetch(base + '/api/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
-      body: JSON.stringify(snapshot)
+      method: 'POST', headers: { ...writeHeaders, 'If-Match': '0' }, body: JSON.stringify(snapshot)
     });
     assert.equal(written.status, 200);
     const writeResult = await written.json();
     assert.equal(writeResult.ok, true);
+    assert.equal(writeResult.revision, 1);
     assert.equal(writeResult.counts.tasks, 1);
     assert.equal(writeResult.counts.projects, 0);
 
     const restored = await fetch(base + '/api/sync', { headers: { 'X-Noor-Client': '1' } });
     assert.equal(restored.status, 200);
+    assert.equal(restored.headers.get('x-noor-revision'), '1');
     assert.deepEqual(await restored.json(), snapshot);
+
+    const staleSnapshot = JSON.parse(JSON.stringify(snapshot));
+    staleSnapshot.data.tasks[0].title = 'كتابة قديمة يجب ألا تستبدل النسخة';
+    const staleWrite = await fetch(base + '/api/sync', {
+      method: 'POST', headers: { ...writeHeaders, 'If-Match': '0' }, body: JSON.stringify(staleSnapshot)
+    });
+    assert.equal(staleWrite.status, 409);
+    const staleResult = await staleWrite.json();
+    assert.equal(staleResult.code, 'revision_conflict');
+    assert.equal(staleResult.revision, 1);
+
+    const stillCurrent = await fetch(base + '/api/sync', { headers: { 'X-Noor-Client': '1' } });
+    assert.deepEqual(await stillCurrent.json(), snapshot);
+    const nextSnapshot = JSON.parse(JSON.stringify(snapshot));
+    nextSnapshot.data.tasks[0].title = 'كتابة جديدة تعتمد النسخة الأولى';
+    const nextWrite = await fetch(base + '/api/sync', {
+      method: 'POST', headers: { ...writeHeaders, 'If-Match': '1' }, body: JSON.stringify(nextSnapshot)
+    });
+    assert.equal(nextWrite.status, 200);
+    const nextResult = await nextWrite.json();
+    assert.equal(nextResult.revision, 2);
 
     const infoResponse = await fetch(base + '/api/sync/info', { headers: { 'X-Noor-Client': '1' } });
     const info = await infoResponse.json();
     assert.equal(info.exists, true);
+    assert.equal(info.revision, 2);
     assert.equal(info.db_ok, true);
-    assert.equal(info.saves, 1);
+    assert.equal(info.saves, 2);
     assert.equal(info.counts.tasks, 1);
 
     for (const blockedPath of ['/noor.db', '/server.js', '/package.json', '/README.md']) {

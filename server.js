@@ -126,6 +126,18 @@ function safeJoin(base, target) {
   if (p !== base && !p.startsWith(base + path.sep)) return null;
   return p;
 }
+function currentSnapshotRevision() {
+  let meta = null;
+  try {
+    const raw = getKV('snapshot_meta');
+    if (raw) meta = JSON.parse(raw);
+  } catch (_) {}
+  const stored = Number(meta && meta.revision);
+  if (Number.isSafeInteger(stored) && stored >= 0) return stored;
+  const history = db.prepare('SELECT COALESCE(MAX(id), 0) AS revision FROM snapshot_history').get();
+  const fallback = Number(history && history.revision);
+  return Number.isSafeInteger(fallback) && fallback >= 0 ? fallback : 0;
+}
 function countsOf(data) {
   const out = {};
   Object.keys(data).forEach((k) => { if (Array.isArray(data[k])) out[k] = data[k].length; });
@@ -196,6 +208,8 @@ async function handleApi(req, res, url) {
       const raw = getKV('snapshot_meta');
       if (raw) meta = JSON.parse(raw);
     } catch (_) { meta = { exists: false }; }
+    meta.exists = !!getKV('snapshot_latest');
+    meta.revision = currentSnapshotRevision();
     meta.db_ok = !!db.prepare('SELECT 1 AS ok').get();
     const hist = db.prepare('SELECT COUNT(*) AS n FROM snapshot_history').get();
     meta.saves = hist ? hist.n : 0;
@@ -206,14 +220,25 @@ async function handleApi(req, res, url) {
     if (req.headers['x-noor-client'] !== '1') return sendJSON(res, 403, { error: 'طلب واجهة غير معرّف' });
     const raw = getKV('snapshot_latest');
     if (!raw) return sendJSON(res, 404, { error: 'لا توجد بيانات محفوظة بعد' });
-    res.writeHead(200, responseHeaders({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }));
+    res.writeHead(200, responseHeaders({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Noor-Revision': String(currentSnapshotRevision())
+    }));
     return res.end(raw);
   }
 
-  /* الدفع: تُستدعى بعد كل تعديل في الواجهة.
-     ترويسة مخصصة تمنع الدفع الانتحالي من مواقع خارجية (طلبات no-cors لا تستطيع ضبطها). */
+  /* الدفع: ترويسة مخصصة تحمي المسار، وIf-Match يمنع استبدال نسخة أحدث بصمت. */
   if (req.method === 'POST' && pathname === '/api/sync') {
     if (req.headers['x-noor-sync'] !== '1') return sendJSON(res, 403, { error: 'مرفوض' });
+    const match = req.headers['if-match'];
+    if (match === undefined) {
+      return sendJSON(res, 428, { error: 'رقم النسخة مطلوب قبل الحفظ', code: 'revision_required' });
+    }
+    if (typeof match !== 'string' || !/^(0|[1-9]\\d*)$/.test(match) || !Number.isSafeInteger(Number(match))) {
+      return sendJSON(res, 400, { error: 'رقم النسخة غير صالح', code: 'invalid_revision' });
+    }
+    const expectedRevision = Number(match);
     let buf;
     try { buf = await readBody(req, 64 * 1024 * 1024); }
     catch (e) { return sendJSON(res, 413, { error: 'الحمولة كبيرة جداً' }); }
@@ -227,11 +252,27 @@ async function handleApi(req, res, url) {
     const json = JSON.stringify(body);
     const counts = countsOf(body.data);
     const bytes = Buffer.byteLength(json, 'utf8');
+    let nextRevision = 0;
     try {
+      /* BEGIN IMMEDIATE serializes concurrent writers before the compare-and-swap. */
       db.exec('BEGIN IMMEDIATE');
+      const currentRevision = currentSnapshotRevision();
+      if (expectedRevision !== currentRevision) {
+        db.exec('ROLLBACK');
+        return sendJSON(res, 409, {
+          error: 'توجد نسخة أحدث على الخادم؛ لم يتم استبدالها',
+          code: 'revision_conflict',
+          revision: currentRevision
+        });
+      }
+      if (currentRevision >= Number.MAX_SAFE_INTEGER) {
+        db.exec('ROLLBACK');
+        return sendJSON(res, 409, { error: 'تجاوز رقم النسخة الحد الآمن', code: 'revision_exhausted', revision: currentRevision });
+      }
+      nextRevision = currentRevision + 1;
       setKV('snapshot_latest', json);
       setKV('snapshot_meta', JSON.stringify({
-        exists: true, saved_at: savedAt, exported_at: body.exported_at || null,
+        exists: true, revision: nextRevision, saved_at: savedAt, exported_at: body.exported_at || null,
         bytes: bytes, counts: counts
       }));
       db.prepare('INSERT INTO snapshot_history (saved_at, bytes, counts) VALUES (?, ?, ?)')
@@ -243,7 +284,7 @@ async function handleApi(req, res, url) {
       try { db.exec('ROLLBACK'); } catch (_) {}
       throw error;
     }
-    return sendJSON(res, 200, { ok: true, saved_at: savedAt, counts: counts });
+    return sendJSON(res, 200, { ok: true, revision: nextRevision, saved_at: savedAt, counts: counts });
   }
 
   return sendJSON(res, 404, { error: 'غير موجود' });

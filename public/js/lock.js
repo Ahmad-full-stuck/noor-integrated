@@ -90,7 +90,7 @@
     if (lock) lock.classList.add('noor-lock--out');
     await loadScript('js/store.js?v=26');
     if (!global.NoorStore) throw new Error('تعذر تحميل قاعدة بيانات نور.');
-    await loadScript('js/cloud-sync.js?v=2');
+    await loadScript('js/cloud-sync.js?v=3');
     var loadedSnapshot = await global.NoorStore.ready;
     if (!loadedSnapshot && !(global.NoorStore.hasData && global.NoorStore.hasData())) {
       throw new Error('لم أتمكن من استعادة بيانات الخزنة. لم أفتح مساحة فارغة حتى لا تختلط ببياناتك.');

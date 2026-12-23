@@ -142,6 +142,9 @@ test('a pagehide snapshot is preserved when an older in-flight request succeeds,
   const inFlight = h.app.pushNow();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.calls.filter(call => call.init.method === 'POST').length, 1);
+  const writeCall = h.calls.find(call => call.init.method === 'POST');
+  assert.equal(writeCall.init.headers['X-Noor-Sync'], '1');
+  assert.equal(writeCall.init.headers['If-Match'], '1');
   assert.equal(typeof h.resolvePost, 'function');
 
   h.app.queuePush();

@@ -187,7 +187,7 @@
       var encrypted = await security.makeSyncEnvelope();
       var response = await fetch('/api/sync', {
         method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'If-Match': String(expected) },
+        headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': String(expected) },
         body: JSON.stringify(encrypted)
       });
       var result = await response.json().catch(function () { return {}; });

@@ -3552,44 +3552,44 @@ body[data-page="stats"] .card-head { flex-wrap: wrap; }
 }
 
 
-/* إصلاح احتواء نصوص الإحصائيات — يمنع تمدد الشبكات وتداخل الكلمات */
+/* احتواء عناصر الإحصائيات: يمنع خروج النص من البطاقات والجداول */
 body[data-page="stats"] .lib-hero {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   align-items: stretch;
 }
-body[data-page="stats"] .lib-hero > .lib-stat-card,
-body[data-page="stats"] .lib-stat-card {
+body[data-page="stats"] .lib-hero > .lib-stat-card {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  overflow: visible;
+}
+body[data-page="stats"] .lib-stat-card,
+body[data-page="stats"] .lib-stat-card * {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 body[data-page="stats"] .lib-stat-num {
   display: block;
-  max-width: 100%;
-  min-width: 0;
-  font-size: clamp(22px, 3.4vw, 38px);
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-  word-break: normal;
+  font-size: clamp(21px, 2.2vw, 34px);
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 body[data-page="stats"] .lib-stat-num small {
-  display: inline-block;
-  max-width: 100%;
+  display: inline;
+  font-size: .48em;
   white-space: normal;
   overflow-wrap: anywhere;
-  vertical-align: baseline;
 }
 body[data-page="stats"] .lib-stat-label,
 body[data-page="stats"] .lib-stat-card .count {
   display: block;
   width: 100%;
-  min-width: 0;
-  max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-  word-break: normal;
   line-height: 1.55;
 }
 body[data-page="stats"] .card-head,
@@ -3598,14 +3598,19 @@ body[data-page="stats"] .card-head .item-title,
 body[data-page="stats"] .card-head .item-sub {
   min-width: 0;
   max-width: 100%;
+  white-space: normal;
   overflow-wrap: anywhere;
-  word-break: normal;
 }
 body[data-page="stats"] .card-body {
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+}
+body[data-page="stats"] table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
 }
 body[data-page="stats"] table th,
 body[data-page="stats"] table td {
@@ -3619,8 +3624,6 @@ body[data-page="stats"] table td {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   body[data-page="stats"] table {
-    min-width: 0;
-    width: 100%;
     table-layout: fixed;
   }
 }

@@ -1249,6 +1249,9 @@
     var nextStart = b.start_date === undefined ? String(p.start_date || todayStr()) : String(b.start_date || '');
     if (!validDateString(nextStart)) throw new Error('تاريخ بداية المشروع غير صالح');
     var nextDuration = checkedProjectDuration(b.duration === undefined ? p.duration : b.duration);
+    if (nextType !== 'دراسة' && Array.isArray(p.study) && p.study.length) {
+      throw new Error('لا يمكن تغيير نوع مشروع يحتوي مواد دراسية؛ احذف المواد أو انقلها أولاً');
+    }
     var nextDays = normalizeDays(b.days === undefined ? p.days : b.days);
     var nextFlow = checkedChoice(b.flow === undefined ? p.flow : b.flow, ['sequence', 'parallel'], 'طريقة ترتيب المشروع', 'sequence');
     if (b.goal_id) {

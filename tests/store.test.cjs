@@ -1470,6 +1470,8 @@ test('study subjects validate duration and source links atomically and ignore ar
   const subject = store.addStudySubject(project.id, {
     name: 'الفيزياء', duration: 0, tasks: 'الدرس الأول', library_ids: [library.id, library.id]
   });
+  assert.throws(() => store.updateProject(project.id, { type: 'عام' }), /لا يمكن تغيير نوع مشروع يحتوي مواد دراسية/);
+  assert.equal(store.getProject(project.id).type, 'دراسة');
   const originalTask = subject.tasks[0];
   assert.equal(subject.library_ids.length, 1);
   assert.equal(subject.library_ids[0], library.id);

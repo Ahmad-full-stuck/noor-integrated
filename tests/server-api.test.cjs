@@ -147,6 +147,21 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
       })())
     });
     assert.equal(excessiveNestedDepth.status, 400);
+    const malformedStudyTasks = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': '0' },
+      body: JSON.stringify({
+        app: 'noor',
+        data: {
+          settings: {},
+          projects: [{
+            id: 'study-project', type: 'دراسة',
+            study: [{ id: 'subject', name: 'رياضيات', tasks: [null] }]
+          }]
+        }
+      })
+    });
+    assert.equal(malformedStudyTasks.status, 400);
 
     const initialInfo = await fetch(base + '/api/sync/info', { headers: { 'X-Noor-Client': '1' } });
     const initialMeta = await initialInfo.json();

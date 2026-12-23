@@ -166,3 +166,13 @@ test('simulation crosses leap day and month boundaries without skipping or dupli
   assert.equal(result.summary.snapshots, 4);
   assert.equal(result.summary.idempotentDays, 4);
 });
+
+
+test('the maximum 90-day journey keeps every daily snapshot and the year transition', async () => {
+  const { result } = await runSimulation({ startDate: '2027-10-15', days: 90, profile: 'balanced' });
+  assert.equal(result.days.length, 90);
+  assert.equal(result.days[89].date, '2028-01-12');
+  assert.equal(result.summary.snapshots, 90);
+  assert.equal(result.summary.idempotentDays, 90);
+  assert.equal(result.summary.issueCount, 0);
+});

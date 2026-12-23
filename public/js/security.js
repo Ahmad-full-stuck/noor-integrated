@@ -215,7 +215,9 @@
   }
 
   function restoreVolatile(state) {
-    if (!state || typeof state !== 'object') return;
+    if (!state || typeof state !== 'object' || Array.isArray(state)) return;
+    /* The incoming encrypted snapshot is authoritative: stale device keys must not survive it. */
+    volatile.clear();
     Object.keys(state).forEach(function (key) {
       if (!isPersistentKey(key) && !internalKeys.has(key) && typeof state[key] === 'string') {
         volatile.set(key, state[key]);

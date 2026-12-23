@@ -205,3 +205,31 @@ test('switching vault accounts never imports the previous account legacy plainte
   assert.equal(storage.data.has('noor_encrypted_cache_v1'), true, 'the first account encrypted backup remains available');
   assert.equal(h.security.getEncryptedCacheInfo(), null, 'the first account cache is not exposed to the second account');
 });
+
+test('restoring encrypted client state replaces stale volatile keys and ignores protected keys', () => {
+  const h = createSecurity();
+  h.security.installEphemeralStorage();
+  h.root.localStorage.setItem('old_device_filter', 'today');
+  h.root.localStorage.setItem('noor_sound', '0');
+  h.root.localStorage.setItem('noor_dirty', '1');
+
+  h.security.restoreVolatile({
+    new_device_filter: 'projects',
+    noor_sound: '1',
+    noor_dirty: '0',
+    noor_vault_meta_v1: 'must stay protected',
+    noor_encrypted_cache_v1: 'must stay protected'
+  });
+
+  assert.equal(h.root.localStorage.getItem('old_device_filter'), null);
+  assert.equal(h.root.localStorage.getItem('new_device_filter'), 'projects');
+  assert.equal(h.root.localStorage.getItem('noor_sound'), '1');
+  assert.equal(h.root.localStorage.getItem('noor_dirty'), null);
+  assert.equal(h.storage.getItem('noor_vault_meta_v1'), null);
+  assert.equal(h.storage.getItem('noor_encrypted_cache_v1'), null);
+
+  h.root.localStorage.setItem('current_device_filter', 'today');
+  h.security.restoreVolatile([]);
+  assert.equal(h.root.localStorage.getItem('current_device_filter'), 'today',
+    'an invalid array payload must not erase valid in-memory state');
+});

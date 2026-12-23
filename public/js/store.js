@@ -367,23 +367,54 @@
 
   /* ===== الإعدادات ===== */
   function getSettings() { return clone(db.settings); }
-  function setSetting(key, value) {
-    if (key === 'plan_start') {
-      if (!validDateString(value)) throw new Error('تاريخ بداية الخطة غير صالح');
-      db.settings[key] = String(value);
-      reflowDurationGoals();
-    } else {
-      db.settings[key] = value;
+  var SETTING_LIMITS = {
+    daily_threshold: { min: 1, max: 100 },
+    reward_threshold: { min: 0, max: 100 },
+    daily_target_min: { min: 1, max: 1440 },
+    weekly_target_min: { min: 1, max: 10080 },
+    pomodoro_min: { min: 1, max: 240 },
+    short_break_min: { min: 1, max: 180 },
+    long_break_min: { min: 1, max: 360 },
+    alarm_min: { min: 1, max: 1440 },
+    cycles_per_long: { min: 1, max: 100 },
+    focus_min: { min: 1, max: 240 },
+    session_90_min: { min: 1, max: 1440 },
+    rest_day: { min: 0, max: 6 },
+    barrier_limit: { min: 1, max: 1000 },
+    barrier_cycle: { min: 2, max: 36525 },
+    parallel_projects: { min: 0, max: 1 }
+  };
+  function validateSettingsPatch(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new Error('مجموعة الإعدادات غير صالحة');
     }
-    save();
+    var patch = Object.assign({}, input);
+    ['plan_start', 'cycle_start'].forEach(function (key) {
+      if (patch[key] !== undefined) {
+        var date = String(patch[key] || '');
+        if (!validDateString(date)) throw new Error(key === 'plan_start' ? 'تاريخ بداية الخطة غير صالح' : 'تاريخ بداية دورة كسر الحدود غير صالح');
+        patch[key] = date;
+      }
+    });
+    Object.keys(SETTING_LIMITS).forEach(function (key) {
+      if (patch[key] === undefined) return;
+      var value = Number(patch[key]), rule = SETTING_LIMITS[key];
+      if (!Number.isInteger(value) || value < rule.min || value > rule.max) {
+        throw new Error('قيمة الإعداد ' + key + ' يجب أن تكون عدداً صحيحاً بين ' + rule.min + ' و' + rule.max);
+      }
+      patch[key] = value;
+    });
+    return patch;
+  }
+  function setSetting(key, value) {
+    var patch = {};
+    patch[key] = value;
+    setSettings(patch);
   }
   function setSettings(obj) {
-    obj = obj || {};
-    if (obj.plan_start !== undefined && !validDateString(obj.plan_start)) {
-      throw new Error('تاريخ بداية الخطة غير صالح');
-    }
-    Object.assign(db.settings, obj);
-    if (obj.plan_start !== undefined) reflowDurationGoals();
+    var patch = validateSettingsPatch(obj);
+    Object.assign(db.settings, patch);
+    if (patch.plan_start !== undefined) reflowDurationGoals();
     save();
   }
 

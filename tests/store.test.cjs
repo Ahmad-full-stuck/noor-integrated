@@ -1127,3 +1127,36 @@ test('archiving a linked challenge releases its reward condition and restoring i
   assert.equal(afterRestore.challenge_title, 'تحدٍ مشروط');
   assert.equal(afterRestore.challenge_done, false);
 });
+
+test('settings validation rejects impossible values atomically before changing any preference', async () => {
+  const store = await freshStore();
+  const before = store.getSettings();
+  assert.throws(() => store.setSettings({ focus_min: 40, rest_day: 7 }), /rest_day/);
+  assert.deepEqual(store.getSettings(), before);
+
+  assert.throws(() => store.setSettings({ daily_threshold: 101 }), /daily_threshold/);
+  assert.throws(() => store.setSettings({ reward_threshold: -1 }), /reward_threshold/);
+  assert.throws(() => store.setSettings({ barrier_cycle: 1 }), /barrier_cycle/);
+  assert.throws(() => store.setSettings({ cycles_per_long: 2.5 }), /cycles_per_long/);
+  assert.throws(() => store.setSettings({ parallel_projects: 2 }), /parallel_projects/);
+  assert.throws(() => store.setSettings({ cycle_start: '2027-02-30' }), /تاريخ بداية دورة كسر الحدود/);
+  assert.equal(store.getSettings().focus_min, before.focus_min);
+  assert.equal(store.getSettings().rest_day, before.rest_day);
+});
+
+test('settings accept valid form strings and normalize their stored types', async () => {
+  const store = await freshStore();
+  store.setSettings({
+    daily_threshold: '65',
+    rest_day: '5',
+    barrier_cycle: '4',
+    parallel_projects: '1',
+    cycle_start: '2027-01-03'
+  });
+  const settings = store.getSettings();
+  assert.equal(settings.daily_threshold, 65);
+  assert.equal(settings.rest_day, 5);
+  assert.equal(settings.barrier_cycle, 4);
+  assert.equal(settings.parallel_projects, 1);
+  assert.equal(settings.cycle_start, '2027-01-03');
+});

@@ -17,7 +17,7 @@ function createStore(DateCtor = Date, initialState = null, options = {}) {
   const fakeWindow = {
     NOOR_CLOUD_MODE: !!options.cloudMode,
     NoorPersistHook: options.persistHook,
-    localStorage: {
+    localStorage: options.localStorage || {
       getItem(key) { return values.has(key) ? values.get(key) : null; },
       setItem(key, value) { values.set(key, String(value)); }
     },
@@ -1081,4 +1081,27 @@ test('desire target percentages reject blank, fractional and out-of-range values
   const valid = store.addDesire({ text: 'رغبة صحيحة', target_pct: 80 });
   assert.equal(valid.target_pct, 80);
   assert.equal(store.getDesires().find(item => item.id === valid.id).target_pct, 80);
+});
+
+test('local storage failures are surfaced and clear after persistence recovers', async () => {
+  let failWrites = true;
+  const values = new Map();
+  const localStorage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) {
+      if (failWrites) throw new Error('quota exceeded');
+      values.set(key, String(value));
+    }
+  };
+  const store = createStore(Date, null, { localStorage });
+  await store.ready;
+  store.addTask({ title: 'مهمة أثناء امتلاء التخزين' });
+  assert.equal(store.sync.status().local_ok, false);
+  assert.match(store.sync.status().local_error, /quota exceeded/);
+
+  failWrites = false;
+  store.addTask({ title: 'مهمة بعد استعادة التخزين' });
+  assert.equal(store.sync.status().local_ok, true);
+  assert.equal(store.sync.status().local_error, '');
+  assert.ok(JSON.parse(values.get('noor_integrated_v1')).tasks.some(item => item.title === 'مهمة بعد استعادة التخزين'));
 });

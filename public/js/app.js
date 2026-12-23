@@ -142,7 +142,12 @@
     var dateEl = $('#top-date');
     if (dateEl) dateEl.textContent = S.fmtDateAr(S.todayStr());
     var st = S.stats();
-    $('#statusText').textContent = 'اليوم: ' + st.today.done + '/' + st.today.total + ' — ' + st.today.pct + '%';
+    var persistence = S.sync && S.sync.status ? S.sync.status() : null;
+    if (persistence && persistence.local_ok === false && !persistence.ok) {
+      $('#statusText').textContent = 'تحذير: تعذر حفظ التغييرات على الجهاز أو الخادم';
+    } else {
+      $('#statusText').textContent = 'اليوم: ' + st.today.done + '/' + st.today.total + ' — ' + st.today.pct + '%';
+    }
   }
   function updateClock() {
     var el = $('#top-clock');
@@ -1891,7 +1896,7 @@
       var safeBase = base.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
       frame.srcdoc = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="' + safeBase + '"></head><body>' +
         '<script src="js/simulation-runtime.js?v=2"><\/script>' +
-        '<script src="js/store.js?v=24"><\/script></body></html>';
+        '<script src="js/store.js?v=25"><\/script></body></html>';
       document.body.appendChild(frame);
     });
   }
@@ -2946,8 +2951,13 @@
     if (S.sync && S.sync.onChange) S.sync.onChange(function (ok) {
       var dot = $('#statusDot');
       if (!dot) return;
+      var persistence = S.sync.status ? S.sync.status() : { local_ok: true };
+      var localOk = persistence.local_ok !== false;
       dot.classList.toggle('connected', ok);
-      dot.title = ok ? 'البيانات محفوظة في قاعدة البيانات' : 'تعذر الحفظ في قاعدة البيانات';
+      dot.classList.toggle('warn', !localOk);
+      dot.title = !localOk
+        ? (ok ? 'تعذر حفظ نسخة الجهاز؛ البيانات محفوظة في قاعدة البيانات' : 'تعذر حفظ التغييرات محلياً أو في قاعدة البيانات')
+        : (ok ? 'البيانات محفوظة في قاعدة البيانات' : 'قاعدة البيانات غير متاحة؛ البيانات محفوظة محلياً');
     });
     var started = false;
     function start() { if (started) return; started = true; go('today'); }

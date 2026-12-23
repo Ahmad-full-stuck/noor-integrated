@@ -215,9 +215,19 @@
     } catch (e) { db = fresh(); }
   }
 
+  var localSaveState = { ok: true, error: '' };
   function persistLocal() {
-    try { if (global.localStorage) global.localStorage.setItem(KEY, JSON.stringify(db)); }
-    catch (e) { /* تجاهل: الحفظ قد يفشل عند امتلاء التخزين */ }
+    try {
+      if (!global.localStorage) throw new Error('localStorage unavailable');
+      global.localStorage.setItem(KEY, JSON.stringify(db));
+      localSaveState.ok = true;
+      localSaveState.error = '';
+      return true;
+    } catch (e) {
+      localSaveState.ok = false;
+      localSaveState.error = String((e && e.message) || e || 'storage unavailable');
+      return false;
+    }
   }
 
   function save() {
@@ -2548,7 +2558,12 @@
     sync: {
       now: pushNow,
       onChange: onSyncChange,
-      status: function () { return { ok: syncState.ok, saved_at: syncState.saved_at, pushing: !!syncState.pushing, pending: syncState.pending }; }
+      status: function () {
+         return {
+           ok: syncState.ok, saved_at: syncState.saved_at, pushing: !!syncState.pushing,
+           pending: syncState.pending, local_ok: localSaveState.ok, local_error: localSaveState.error
+         };
+       }
     }
   };
 })(window);

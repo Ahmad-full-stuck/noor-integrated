@@ -144,7 +144,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   );
   assert.ok(indexSource.includes('css/polish.css?v=6'));
   assert.ok(lockSource.includes('js/store.js?v=23'));
-  assert.ok(lockSource.includes('js/app.js?v=23'));
+  assert.ok(lockSource.includes('js/app.js?v=25'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
@@ -219,4 +219,31 @@ test('library search, capture inbox and quick navigation remain reachable', () =
   assert.ok(appSource.includes('function archiveCapture(id)'));
   assert.ok(appSource.includes('NoorApp.openCaptureList()'));
   assert.ok(appSource.includes("if (state.fabOpen && wrap && !wrap.contains(event.target)) toggleFab()"));
+});
+
+
+test('day simulation lab is reachable, isolated, and keeps a readable mobile layout', () => {
+  const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const lockSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'lock.js'), 'utf8');
+  const runtimeSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'simulation-runtime.js'), 'utf8');
+  const simulationCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'simulation.css'), 'utf8');
+
+  assert.match(indexSource, /data-page="simulation"/);
+  assert.match(indexSource, /css\/simulation\.css\?v=1/);
+  assert.match(lockSource, /js\/app\.js\?v=25/);
+  assert.match(indexSource, /js\/lock\.js\?v=3/);
+  assert.match(appSource, /simulation: renderSimulation/);
+  assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
+  assert.match(appSource, /محاكاة خطتك تبدأ من حالة اليوم/);
+assert.match(appSource, /cfg\\.source === 'plan' \\|\\| \\(sim && sim\\.loading\\) \\? 'disabled '/);
+  assert.match(appSource, /source: 'noor-simulation-parent'/);
+  assert.match(appSource, /state\.simulationRunId !== runId/);
+  assert.match(appSource, /state\.simulationRunId\+\+/);
+  assert.match(appSource, /sim && sim\.loading \? 'disabled' : ''/);
+  assert.match(runtimeSource, /global\.NOOR_CLOUD_MODE = true/);
+  assert.match(runtimeSource, /store\.restore\(request\.snapshot\)/);
+  assert.match(runtimeSource, /idempotent/);
+  assert.match(runtimeSource, /historicalSnapshots/);
+  assert.match(simulationCss, /@media\(max-width:640px\)/);
+  assert.match(simulationCss, /\.sim-day-grid/);
 });

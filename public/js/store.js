@@ -500,7 +500,7 @@
         if (p.type === 'عادة') {
           if (daysIn(p.days).indexOf(wd) < 0) return;
           var existsHabitProject = db.tasks.some(function (t) {
-            return t.date === today && !t.archived_at && t.source === 'project_habit' && String(t.src_id) === String(p.id);
+            return t.date === today && t.source === 'project_habit' && String(t.src_id) === String(p.id);
           });
           if (!existsHabitProject) {
             db.tasks.push({
@@ -515,7 +515,7 @@
         if (p.type === 'دراسة' && study.length) {
           /* مهمة اليوم الدراسية تُولَّد مرة واحدة يومياً؛ المؤرشفة لا تعود */
           var existsStudy = db.tasks.some(function (t) {
-            return t.date === today && !t.archived_at && t.source === 'study' && String(t.src_id) === String(p.id);
+            return t.date === today && t.source === 'study' && String(t.src_id) === String(p.id);
           });
           if (!existsStudy) {
             db.tasks.push({
@@ -542,7 +542,7 @@
             }
           }
           var exists = db.tasks.some(function (t) {
-            return t.date === today && !t.archived_at && t.source === 'project' && String(t.src_id) === String(pt.id);
+            return t.date === today && t.source === 'project' && String(t.src_id) === String(pt.id);
           });
           if (exists) return;
           db.tasks.push({
@@ -588,7 +588,7 @@
     } else {
       active(db.rest_tasks).forEach(function (r) {
         var exists = db.tasks.some(function (t) {
-          return t.date === today && !t.archived_at && t.source === 'rest' && String(t.src_id) === String(r.id);
+          return t.date === today && t.source === 'rest' && String(t.src_id) === String(r.id);
         });
         if (exists) return;
         /* Keep an unfinished occurrence instead of generating a duplicate on the next rest day. */
@@ -612,7 +612,7 @@
     }
 
     var hasJournal = db.journal.some(function (j) { return j.date === today && j.type === 'يومية' && !j.archived_at; });
-    var journalTask = db.tasks.find(function (t) { return t.date === today && t.source === 'journal' && !t.archived_at; });
+    var journalTask = db.tasks.find(function (t) { return t.date === today && t.source === 'journal'; });
     if (!journalTask) {
       db.tasks.push({
         id: uid(), date: today, title: 'كتابة يوميات اليوم',
@@ -621,7 +621,7 @@
         done: hasJournal ? 1 : 0, carried: 0, sort: nextSort(db.tasks), created_at: now(), archived_at: null
       });
       generated++;
-    } else if (hasJournal && !journalTask.done) {
+    } else if (!journalTask.archived_at && hasJournal && !journalTask.done) {
       journalTask.done = 1;
     }
 

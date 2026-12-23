@@ -996,3 +996,44 @@ test('challenge dates and durations are validated before an existing challenge i
   assert.equal(unchanged.days, 7);
   assert.equal(unchanged.end, '2027-01-07');
 });
+
+test('archived generated daily occurrences stay hidden for that date and regenerate only on the next eligible date', async () => {
+  let current = '2027-01-01T12:00:00';
+  class ClockDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [current])); }
+    static now() { return new Date(current).getTime(); }
+  }
+
+  const workdayStore = createStore(ClockDate);
+  await workdayStore.ready;
+  const project = workdayStore.addProject({ name: 'مشروع أرشفة اليوم', days: '0,1,2,3,4,5,6' });
+  const definition = workdayStore.addProjectTask(project.id, { title: 'مهمة تتكرر يومياً', days: '0,1,2,3,4,5,6' });
+  const first = workdayStore.daily().tasks.find(item => item.source === 'project' && item.src_id === definition.id);
+  assert.ok(first);
+  const journalFirst = workdayStore.daily().tasks.find(item => item.source === 'journal');
+  assert.ok(journalFirst);
+
+  workdayStore.archiveTask(first.id);
+  workdayStore.archiveTask(journalFirst.id);
+  const sameDay = workdayStore.daily().tasks;
+  assert.equal(sameDay.some(item => item.source === 'project' && item.src_id === definition.id), false);
+  assert.equal(sameDay.some(item => item.source === 'journal'), false);
+
+  current = '2027-01-02T12:00:00';
+  const nextDay = workdayStore.daily().tasks;
+  assert.equal(nextDay.filter(item => item.source === 'project' && item.src_id === definition.id).length, 1);
+  assert.equal(nextDay.filter(item => item.source === 'journal').length, 1);
+
+  current = '2027-01-02T12:00:00';
+  const restStore = createStore(ClockDate);
+  await restStore.ready;
+  restStore.setSettings({ rest_day: 6 });
+  const restDefinition = restStore.addRestTask({ title: 'مهمة عطلة مؤرشفة' });
+  const restFirst = restStore.daily().tasks.find(item => item.source === 'rest' && item.src_id === restDefinition.id);
+  assert.ok(restFirst);
+  restStore.archiveTask(restFirst.id);
+  assert.equal(restStore.daily().tasks.some(item => item.source === 'rest' && item.src_id === restDefinition.id), false);
+
+  current = '2027-01-09T12:00:00';
+  assert.equal(restStore.daily().tasks.filter(item => item.source === 'rest' && item.src_id === restDefinition.id).length, 1);
+});

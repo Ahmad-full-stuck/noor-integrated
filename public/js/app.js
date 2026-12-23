@@ -24,7 +24,6 @@
     library:  { title: 'المكتبة', desc: 'مصادرك ومراجعك الشخصية المرتبطة بالمشاريع' },
     archive:  { title: 'الأرشيف', desc: 'كل ما أرشفته من مهام ومشاريع وأهداف وقيم' },
     experiences: { title: 'التجارب', desc: 'تجاربك وتصنيفاتها، مرتبطة بالأهداف أو مستقلة' },
-    simulation: { title: 'مختبر الأيام', desc: 'شاهد أثر قراراتك اليومية عبر أسابيع كاملة في محاكاة آمنة' }
   };
 
   function esc(s) {
@@ -122,7 +121,6 @@
 
   function go(page) {
     closeModal();
-    if (state.page === 'simulation' && page !== 'simulation') stopSimulationPlayback();
     state.page = page;
     document.body.dataset.page = page; /* الصفحة الحالية — لتخصيص الهوية البصرية */
     $$('.nav-item').forEach(function (b) { b.classList.toggle('active', b.dataset.page === page); });
@@ -132,7 +130,7 @@
     var render = {
       today: renderToday, vision: renderVision, projects: renderProjects, timer: renderTimer,
       stats: renderStats, journal: renderJournal, library: renderLibrary, archive: renderArchive,
-      experiences: renderExperiences, simulation: renderSimulation
+      experiences: renderExperiences
     }[page];
     $('#content').innerHTML = '<div class="loading">جارٍ التحميل…</div>';
     try { render(); } catch (e) { $('#content').innerHTML = '<div class="error-box">' + esc(e.message) + '</div>'; }

@@ -1698,7 +1698,7 @@
         title: g.title, why: g.why || '', measure: g.measure || '',
         start_date: g.start_date || '', end_date: g.end_date || '',
         schedule_mode: g.schedule_mode || 'range', sort: num(g.sort, 0),
-        duration_days: Math.max(1, num(g.duration_days, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1)),
+        duration_days: g.schedule_mode === 'undated' ? null : Math.max(1, num(g.duration_days, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1)),
         week: g.week || 1, duration: g.duration || 'days', weeks: g.weeks || 1,
         created_at: g.created_at,
         projects: active(db.projects).filter(function (p) { return p.goal_id === g.id; }).length,
@@ -1723,19 +1723,21 @@
       if (!linkedValue || linkedValue.archived_at) throw new Error('القيمة المرتبطة بالهدف غير موجودة أو مؤرشفة');
     }
     var scheduleMode = b.schedule_mode === undefined
-      ? 'range' : checkedChoice(b.schedule_mode, ['duration', 'range'], 'طريقة توزيع الهدف', 'range');
+      ? 'range' : checkedChoice(b.schedule_mode, ['duration', 'range', 'undated'], 'طريقة توزيع الهدف', 'range');
     var goalWeek = b.week === undefined ? 1 : checkedGoalDuration(b.week);
     var goalWeeks = b.weeks === undefined ? 1 : checkedGoalDuration(b.weeks);
-    var start = scheduleMode === 'duration'
-      ? (validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr())
-      : String(b.start_date || todayStr()).slice(0, 10);
-    var duration, end;
-    if (scheduleMode === 'duration') {
-      duration = checkedGoalDuration(b.duration_days === undefined ? 7 : b.duration_days);
-      end = addDays(start, duration - 1);
-    } else {
-      end = String(b.end_date || addDays(start, b.duration_days === undefined ? 6 : checkedGoalDuration(b.duration_days) - 1)).slice(0, 10);
-      duration = validateGoalRange(start, end);
+    var start = '', duration = 0, end = '';
+    if (scheduleMode !== 'undated') {
+      start = scheduleMode === 'duration'
+        ? (validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr())
+        : String(b.start_date || todayStr()).slice(0, 10);
+      if (scheduleMode === 'duration') {
+        duration = checkedGoalDuration(b.duration_days === undefined ? 7 : b.duration_days);
+        end = addDays(start, duration - 1);
+      } else {
+        end = String(b.end_date || addDays(start, b.duration_days === undefined ? 6 : checkedGoalDuration(b.duration_days) - 1)).slice(0, 10);
+        duration = validateGoalRange(start, end);
+      }
     }
     var g = {
       id: uid(), value_id: b.value_id ? String(b.value_id) : null, title: title,
@@ -1761,19 +1763,21 @@
     if (nextTitle !== null && !nextTitle) throw new Error('عنوان الهدف مطلوب');
     var scheduleMode = b.schedule_mode === undefined
       ? (g.schedule_mode || 'range')
-      : checkedChoice(b.schedule_mode, ['duration', 'range'], 'طريقة توزيع الهدف', 'range');
+      : checkedChoice(b.schedule_mode, ['duration', 'range', 'undated'], 'طريقة توزيع الهدف', 'range');
     var nextWeek = b.week === undefined ? null : checkedGoalDuration(b.week);
     var nextWeeks = b.weeks === undefined ? null : checkedGoalDuration(b.weeks);
-    var start = b.start_date !== undefined ? String(b.start_date) : String(g.start_date || todayStr());
-    if (!validDateString(start)) throw new Error('تاريخ بداية الهدف غير صالح');
-    var duration, end;
-    if (scheduleMode === 'duration') {
-      duration = checkedGoalDuration(b.duration_days !== undefined
-        ? b.duration_days : (g.duration_days || dayDiff(start, g.end_date || addDays(start, 6)) + 1));
-      end = addDays(start, duration - 1);
-    } else {
-      end = b.end_date !== undefined ? String(b.end_date) : String(g.end_date || addDays(start, (g.duration_days || 7) - 1));
-      duration = validateGoalRange(start, end);
+    var start = '', duration = 0, end = '';
+    if (scheduleMode !== 'undated') {
+      start = b.start_date !== undefined ? String(b.start_date) : String(g.start_date || todayStr());
+      if (!validDateString(start)) throw new Error('تاريخ بداية الهدف غير صالح');
+      if (scheduleMode === 'duration') {
+        duration = checkedGoalDuration(b.duration_days !== undefined
+          ? b.duration_days : (g.duration_days || dayDiff(start, g.end_date || addDays(start, 6)) + 1));
+        end = addDays(start, duration - 1);
+      } else {
+        end = b.end_date !== undefined ? String(b.end_date) : String(g.end_date || addDays(start, (g.duration_days || 7) - 1));
+        duration = validateGoalRange(start, end);
+      }
     }
     if (nextTitle !== null) g.title = nextTitle;
     ['why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
@@ -2616,7 +2620,7 @@
       var last = evs.length ? num(evs[evs.length - 1].score, 0) : null;
       return {
         id: g.id, title: g.title, start_date: g.start_date || '', end_date: g.end_date || '',
-        duration_days: Math.max(1, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1),
+        duration_days: g.schedule_mode === 'undated' ? null : Math.max(1, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1),
         weeks: num(g.weeks, 1), start_week: num(g.week, 1),
         evals: evs.length, first: first, last: last,
         delta: first == null || last == null ? null : last - first,
@@ -3207,6 +3211,69 @@
       save();
     }
   }
+
+  function mergeData(json) {
+    var incoming = typeof json === 'string' ? JSON.parse(json) : json;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) ||
+        incoming.format !== 'noor-merge-v1' || !Array.isArray(incoming.values) ||
+        incoming.values.length < 1 || incoming.values.length > 100) {
+      throw new Error('ملف الدمج غير صالح أو لا يطابق صيغة نور.');
+    }
+    function normalizeCatalogName(value) {
+      return String(value || '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+    }
+    var valuesAdded = 0, goalsAdded = 0, valuesSkipped = 0, goalsSkipped = 0;
+    incoming.values.forEach(function (group) {
+      if (!group || typeof group !== 'object' || Array.isArray(group) ||
+          typeof group.name !== 'string' || !group.name.trim() || group.name.length > 160 ||
+          !Array.isArray(group.goals) || group.goals.length > 200) {
+        throw new Error('توجد قيمة أو قائمة أهداف غير صالحة داخل ملف الدمج.');
+      }
+      group.goals.forEach(function (title) {
+        if (typeof title !== 'string' || !title.trim() || title.length > 240) {
+          throw new Error('توجد تسمية هدف غير صالحة داخل ملف الدمج.');
+        }
+      });
+    });
+    incoming.values.forEach(function (group) {
+      var valueName = group.name.trim();
+      var normalizedValueName = normalizeCatalogName(valueName);
+      var value = active(db.values).find(function (item) {
+        return normalizeCatalogName(item.name) === normalizedValueName;
+      });
+      if (!value) {
+        value = { id: uid(), name: valueName, notes: '', created_at: now(), archived_at: null };
+        db.values.push(value);
+        valuesAdded++;
+      } else {
+        valuesSkipped++;
+      }
+      group.goals.forEach(function (rawTitle) {
+        var title = rawTitle.trim();
+        var normalizedTitle = normalizeCatalogName(title);
+        var exists = active(db.goals).some(function (goal) {
+          return String(goal.value_id || '') === String(value.id) &&
+            normalizeCatalogName(goal.title) === normalizedTitle;
+        });
+        if (exists) { goalsSkipped++; return; }
+        db.goals.push({
+          id: uid(), value_id: String(value.id), title: title,
+          why: '', measure: '', schedule_mode: 'undated',
+          duration_days: 0, sort: nextGoalSort(),
+          start_date: '', end_date: '',
+          week: 1, duration: 'days', weeks: 1,
+          created_at: now(), archived_at: null
+        });
+        goalsAdded++;
+      });
+    });
+    if (valuesAdded || goalsAdded) save();
+    return {
+      values_added: valuesAdded, goals_added: goalsAdded,
+      values_skipped: valuesSkipped, goals_skipped: goalsSkipped
+    };
+  }
+
   function resetAll() { db = fresh(); save(); }
 
   global.NoorStore = {
@@ -3241,7 +3308,7 @@
     reviewTypeForDate: reviewTypeForDate, hasReviewForDate: hasReviewForDate,
     comparison: comparison, compareRanges: compareRanges, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,
     getArchive: getArchive, restoreArchived: restoreArchived,
-    exportData: exportData, importData: importData, dump: dump, restore: restore, hasData: hasData, resetAll: resetAll,
+    exportData: exportData, importData: importData, mergeData: mergeData, dump: dump, restore: restore, hasData: hasData, resetAll: resetAll,
     ready: ready,
     whenReady: function (cb) { ready.then(cb, cb); },
     sync: {

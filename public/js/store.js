@@ -3196,8 +3196,12 @@
 
     function exportData() { return JSON.stringify(db, null, 2); }
   function importData(json) {
-    var d = typeof json === 'string' ? JSON.parse(json) : json;
+    var d;
+    try { d = typeof json === 'string' ? JSON.parse(json) : json; }
+    catch (_) { throw new Error('تعذرت قراءة الملف: صيغة JSON غير صالحة.'); }
     if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('ملف غير صالح');
+    /* Catalog files are additive. Never route them through full-backup restore. */
+    if (d.format === 'noor-merge-v1') return mergeData(d);
     if (d.app === 'noor' && d.data && d.data.settings) {
       restore(d);
       /* restore also applies remote sync data; only user import schedules a new cloud save. */
@@ -3220,7 +3224,7 @@
       throw new Error('ملف الدمج غير صالح أو لا يطابق صيغة نور.');
     }
     function normalizeCatalogName(value) {
-      return String(value || '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+      return String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
     }
     var valuesAdded = 0, goalsAdded = 0, valuesSkipped = 0, goalsSkipped = 0;
     incoming.values.forEach(function (group) {

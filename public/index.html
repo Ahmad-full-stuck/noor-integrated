@@ -6,7 +6,7 @@
   <title>نور | النظام المتكامل</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ctext x='32' y='46' font-size='42' font-family='serif' font-weight='700' text-anchor='middle' fill='%23F4F4F0'%3E%D9%86%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css?v=20">
-  <link rel="stylesheet" href="css/polish.css?v=5">
+  <link rel="stylesheet" href="css/polish.css?v=6">
   <link rel="stylesheet" href="css/auth.css?v=1">
   <script>document.documentElement.classList.add("noor-auth-required");</script>
 </head>
@@ -148,7 +148,7 @@
 </div>
         <div class="fab-wrap" id="fabWrap">
           <div class="fab-menu" id="fabMenu"></div>
-          <button class="fab" id="fabMain" onclick="NoorApp.toggleFab()" title="إضافة سريعة" aria-expanded="false">
+          <button class="fab" id="fabMain" onclick="NoorApp.toggleFab()" title="إضافة سريعة" aria-expanded="false" aria-controls="fabMenu" aria-haspopup="menu">
             <span class="fab-plus">+</span><span class="fab-label">إضافة سريعة</span>
           </button>
           <button class="sidebar-toggle" onclick="NoorApp.toggleSidebar()" title="إظهار/إخفاء القائمة الجانبية"><span class="hamburger"></span> القائمة</button>
@@ -171,8 +171,9 @@
   </div>
   <textarea class="input" id="captureText" rows="3" placeholder="اكتب فكرة، مهمة، أو ملاحظة…"></textarea>
   <div class="capture-actions">
-    <button class="btn btn-sm" onclick="NoorApp.saveCapture()">حفظ في التدوين</button>
+    <button class="btn btn-sm" onclick="NoorApp.saveCapture()">حفظ في الصندوق</button>
     <button class="btn btn-sm btn-ghost" onclick="NoorApp.saveCaptureAsTask()">حفظ كمهمة</button>
+    <button class="btn btn-xs btn-ghost" type="button" onclick="NoorApp.openCaptureList()">فتح صندوق الالتقاطات (<span id="captureCount">0</span>)</button>
   </div>
 </div>
 

@@ -126,3 +126,31 @@ test('invalid calendar dates and durations are rejected without running a simula
     assert.equal(response.ok, false);
   }
 });
+
+
+test('simulation freezes the requested date before legacy data backfill', async () => {
+  const first = await runSimulation({ startDate: '2027-01-01', days: 1, profile: 'disciplined' });
+  const snapshot = first.context.NoorStore.dump();
+  const project = snapshot.data.projects[0];
+  project.start_date = '';
+  delete project.created_at;
+  snapshot.data.tasks = [];
+  snapshot.data.habit_occ = [];
+  snapshot.data.snapshots = [];
+  snapshot.data.project_tasks.forEach(task => {
+    task.completed_at = null;
+    task.repeat_done = 0;
+    task.done_count = 0;
+  });
+
+  const replay = await runSimulation({
+    startDate: '1900-01-01',
+    days: 1,
+    profile: 'balanced',
+    snapshot
+  });
+  const projectTask = replay.result.days[0].tasks.some(task => task.source === 'project');
+  assert.equal(projectTask, true);
+  assert.equal(replay.result.days[0].date, '1900-01-01');
+  assert.equal(replay.result.summary.issueCount, 0);
+});

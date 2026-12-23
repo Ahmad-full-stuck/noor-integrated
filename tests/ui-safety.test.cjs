@@ -144,7 +144,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   );
   assert.ok(indexSource.includes('css/polish.css?v=6'));
   assert.ok(lockSource.includes('js/store.js?v=23'));
-  assert.ok(lockSource.includes('js/app.js?v=23'));
+  assert.ok(lockSource.includes('js/app.js?v=24'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {

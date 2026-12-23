@@ -1887,3 +1887,31 @@ test('custom report ranges reject impossible dates instead of parsing normalized
     '2027-03-02', '2027-03-01', '2027-03-01', '2027-03-02'
   ), /البداية/);
 });
+
+test('legacy malformed study rows cannot crash project views, statistics or study updates', async () => {
+  const base = await freshStore();
+  const project = base.addProject({ name: 'مشروع بيانات قديمة', type: 'دراسة' });
+  const initial = base.dump().data;
+  const storedProject = initial.projects.find(item => item.id === project.id);
+  storedProject.study = [
+    null,
+    { id: 'legacy-subject-empty', name: 'مادة قديمة', duration: 0, tasks: [null, 'not-a-task', { id: 'valid-task', title: 'درس صالح', done: true }], library_ids: [] },
+    'invalid-subject'
+  ];
+
+  const store = createStore(Date, initial);
+  await store.ready;
+  const view = store.getProject(project.id);
+  assert.equal(view.study.length, 1);
+  assert.equal(view.study[0].name, 'مادة قديمة');
+  assert.equal(view.study[0].tasks.length, 1);
+  assert.equal(view.study[0].tasks[0].title, 'درس صالح');
+  assert.equal(store.projectStats()[0].study_tasks, 1);
+  assert.equal(store.stats().byProject[0].study_tasks, 1);
+
+  const repaired = store.updateStudySubject(project.id, 'legacy-subject-empty', {
+    name: 'مادة قديمة مُنقحة', tasks: 'درس جديد'
+  });
+  assert.equal(repaired.tasks.length, 1);
+  assert.equal(store.getProject(project.id).study.length, 1);
+});

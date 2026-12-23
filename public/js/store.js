@@ -1212,6 +1212,33 @@
   }
 
   /* ===== المشاريع ===== */
+  function safeStudyTaskRows(tasks) {
+    if (!Array.isArray(tasks)) return [];
+    return tasks.filter(function (task) {
+      return !!task && typeof task === 'object' && !Array.isArray(task) &&
+        typeof task.title === 'string' && !!task.title.trim();
+    }).map(clone);
+  }
+  function safeStudySubjects(study) {
+    if (!Array.isArray(study)) return [];
+    return study.filter(function (subject) {
+      return !!subject && typeof subject === 'object' && !Array.isArray(subject);
+    }).map(function (subject) {
+      var linkedIds = Array.isArray(subject.library_ids) ? subject.library_ids : [];
+      return {
+        id: subject.id,
+        name: String(subject.name || ''),
+        duration: num(subject.duration, 0),
+        tasks: safeStudyTaskRows(subject.tasks),
+        library: db.library.filter(function (library) {
+          return !!library && typeof library === 'object' && !library.archived_at &&
+            linkedIds.some(function (id) { return String(id) === String(library.id); });
+        }).map(function (library) {
+          return { id: library.id, title: library.title, kind: library.kind, link: library.link || '' };
+        })
+      };
+    });
+  }
   function getProjects() {
     return active(db.projects).map(function (p) {
       return {
@@ -1225,14 +1252,7 @@
         active: !!p.active,
         goal_archived: !!(p.goal_id && find(db.goals, p.goal_id) && find(db.goals, p.goal_id).archived_at),
         link: p.link || '', summary: p.summary || '', subjects: p.subjects || '',
-        study: (p.study || []).map(function (s) {
-          return {
-            id: s.id, name: s.name, duration: num(s.duration, 0),
-            tasks: s.tasks || [],
-            library: db.library.filter(function (l) { return !l.archived_at && (s.library_ids || []).indexOf(l.id) >= 0; })
-              .map(function (l) { return { id: l.id, title: l.title, kind: l.kind, link: l.link || '' }; })
-          };
-        }),
+        study: safeStudySubjects(p.study),
         duration: num(p.duration, 0), days: p.days || '', flow: p.flow || 'sequence',
         library: db.library.filter(function (l) { return !l.archived_at && (p.library_ids || []).indexOf(l.id) >= 0; })
           .map(function (l) { return { id: l.id, title: l.title, kind: l.kind, link: l.link || '' }; }),
@@ -1401,7 +1421,9 @@
     return p ? getProjects().find(function (x) { return String(x.id) === String(p.id); }) || null : null;
   }
   function studyTasks(value, old) {
-    var oldArr = Array.isArray(old) ? old : [];
+    var oldArr = Array.isArray(old) ? old.filter(function (item) {
+      return !!item && typeof item === 'object' && !Array.isArray(item);
+    }) : [];
     var used = Object.create(null);
     return String(value || '').split(/\r?\n/).map(function (x) { return x.trim(); })
       .filter(Boolean).map(function (title) {
@@ -1423,7 +1445,8 @@
     var duration = checkedProjectDuration(b.duration);
     var libraryIds = normalizedProjectLibraryIds(b.library_ids);
     var tasks = studyTasks(b.tasks, []);
-    p.study = p.study || [];
+    if (!Array.isArray(p.study)) p.study = [];
+    p.study = p.study.filter(function (item) { return !!item && typeof item === 'object' && !Array.isArray(item); });
     var subject = {
       id: uid(), name: name, duration: duration,
       tasks: tasks, library_ids: libraryIds
@@ -1434,7 +1457,9 @@
     b = b || {};
     var p = find(db.projects, projectId);
     if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
-    var subject = (p.study || []).find(function (x) { return String(x.id) === String(subjectId); });
+    var subject = (Array.isArray(p.study) ? p.study : []).find(function (x) {
+      return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) === String(subjectId);
+    });
     if (!subject) throw new Error('المادة غير موجودة');
     var nextName = b.name === undefined ? subject.name : String(b.name || '').trim();
     if (!nextName) throw new Error('اسم المادة مطلوب');
@@ -1450,15 +1475,21 @@
   function deleteStudySubject(projectId, subjectId) {
     var p = find(db.projects, projectId);
     if (!p) return;
-    p.study = (p.study || []).filter(function (x) { return String(x.id) !== String(subjectId); });
+    p.study = (Array.isArray(p.study) ? p.study : []).filter(function (x) {
+      return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) !== String(subjectId);
+    });
     save();
   }
   function toggleStudyTask(projectId, subjectId, taskId) {
     var p = find(db.projects, projectId);
     if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
-    var subject = (p.study || []).find(function (x) { return String(x.id) === String(subjectId); });
+    var subject = (Array.isArray(p.study) ? p.study : []).find(function (x) {
+      return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) === String(subjectId);
+    });
     if (!subject) throw new Error('المادة غير موجودة');
-    var task = (subject.tasks || []).find(function (x) { return String(x.id) === String(taskId); });
+    var task = (Array.isArray(subject.tasks) ? subject.tasks : []).find(function (x) {
+      return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) === String(taskId);
+    });
     if (!task) throw new Error('مهمة المادة غير موجودة');
     task.done = !task.done;
     save(); return clone(task);
@@ -2554,8 +2585,8 @@
     return active(db.projects).map(function (p) {
       var projectTasks = active(db.project_tasks).filter(function (t) { return String(t.project_id) === String(p.id); });
       var habitTasks = db.tasks.filter(function (t) { return t.source === 'project_habit' && String(t.project_id) === String(p.id) && !t.archived_at; });
-      var studyTasks = (p.study || []).reduce(function (all, subject) {
-        return all.concat((subject.tasks || []).map(function (t) { return { done: !!t.done }; }));
+      var studyTasks = safeStudySubjects(p.study).reduce(function (all, subject) {
+        return all.concat(subject.tasks.map(function (task) { return { done: !!task.done }; }));
       }, []);
       var total = projectTasks.length + studyTasks.length + habitTasks.length;
       var done = projectTasks.filter(function (t) { return projectTaskCompleted(t); }).length +

@@ -243,6 +243,11 @@
     var averageCompletion = rows.length
       ? Math.round(rows.reduce(function (sum, row) { return sum + row.taskPercent; }, 0) / rows.length)
       : 0;
+    var snapshots = store.getSnapshots();
+    var periodSnapshots = snapshots.filter(function (item) {
+      return item.date >= startDate && item.date <= (rows.length ? rows[rows.length - 1].date : startDate);
+    }).length;
+    var historicalSnapshots = snapshots.length - periodSnapshots;
 
     return {
       startDate: startDate,
@@ -265,7 +270,8 @@
         projects: store.getProjects().length,
         goals: store.getGoals().length,
         habits: store.getHabits().length,
-        snapshots: store.getSnapshots().length
+        snapshots: periodSnapshots,
+        historicalSnapshots: historicalSnapshots
       },
       issues: issues
     };

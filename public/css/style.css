@@ -3768,3 +3768,45 @@ body[data-page="stats"] table td {
   }
 }
 
+/* Safe viewport insets for notches, rounded screens and gesture areas. */
+.sidebar {
+  top: 0;
+  height: 100dvh;
+  padding-block-start: env(safe-area-inset-top, 0px);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+}
+.workspace-header {
+  padding-block-start: calc(clamp(12px, 1.3vw, 17px) + env(safe-area-inset-top, 0px));
+  padding-inline-start: max(clamp(14px, 3vw, 42px), env(safe-area-inset-right, 0px));
+  padding-inline-end: max(clamp(14px, 3vw, 42px), env(safe-area-inset-left, 0px));
+}
+.content-area {
+  padding-block-end: calc(36px + env(safe-area-inset-bottom, 0px));
+  padding-inline-start: max(clamp(14px, 3vw, 42px), env(safe-area-inset-right, 0px));
+  padding-inline-end: max(clamp(14px, 3vw, 42px), env(safe-area-inset-left, 0px));
+}
+.modal-overlay {
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+}
+.modal {
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+body[data-page="stats"] .content-area {
+  padding-inline-start: max(clamp(22px, 3.5vw, 46px), env(safe-area-inset-right, 0px));
+  padding-inline-end: max(clamp(22px, 3.5vw, 46px), env(safe-area-inset-left, 0px));
+}
+@media (max-width: 760px) {
+  body[data-page="stats"] .content-area {
+    padding-inline-start: max(20px, env(safe-area-inset-right, 0px));
+    padding-inline-end: max(20px, env(safe-area-inset-left, 0px));
+  }
+}
+@media (max-width: 420px) {
+  body[data-page="stats"] .content-area {
+    padding-inline-start: max(16px, env(safe-area-inset-right, 0px));
+    padding-inline-end: max(16px, env(safe-area-inset-left, 0px));
+  }
+}

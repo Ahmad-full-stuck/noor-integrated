@@ -1326,8 +1326,8 @@ test('project and library source links remain reciprocal and reject invalid upda
   const store = await freshStore();
   const library = store.addLibrary({ title: 'مرجع للمشروع' });
   const project = store.addProject({ name: 'مشروع مرتبط بالمكتبة', library_ids: [library.id, library.id] });
-  assert.deepEqual(project.library_ids, [library.id]);
-  assert.deepEqual(store.getLibrary().find(item => item.id === library.id).project_ids, [project.id]);
+  assert.equal(JSON.stringify(project.library_ids), JSON.stringify([library.id]));
+  assert.equal(JSON.stringify(store.getLibrary().find(item => item.id === library.id).project_ids), JSON.stringify([project.id]));
   assert.equal(store.getProject(project.id).library.length, 1);
 
   const archivedLibrary = store.addLibrary({ title: 'مصدر مؤرشف' });
@@ -1337,9 +1337,9 @@ test('project and library source links remain reciprocal and reject invalid upda
     library_ids: [archivedLibrary.id]
   }), /المصدر المرتبط بالمشروع/);
   assert.equal(store.getProject(project.id).name, 'مشروع مرتبط بالمكتبة');
-  assert.deepEqual(store.getProject(project.id).library.map(item => item.id), [library.id]);
+  assert.equal(JSON.stringify(store.getProject(project.id).library.map(item => item.id)), JSON.stringify([library.id]));
 
   store.updateProject(project.id, { library_ids: [] });
-  assert.deepEqual(store.getProject(project.id).library, []);
-  assert.deepEqual(store.getLibrary().find(item => item.id === library.id).project_ids, []);
+  assert.equal(store.getProject(project.id).library.length, 0);
+  assert.equal(store.getLibrary().find(item => item.id === library.id).project_ids.length, 0);
 });

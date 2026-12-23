@@ -234,8 +234,8 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
   assert.match(indexSource, /js\/lock\.js\?v=3/);
   assert.match(appSource, /simulation: renderSimulation/);
   assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
-  assert.match(appSource, /محاكاة خطتك تبدأ من اليوم أو تاريخ لاحق/);
-  assert.match(appSource, /min="' \+ esc\(S\.todayStr\(\)\)/);
+  assert.match(appSource, /محاكاة خطتك تبدأ من حالة اليوم/);
+  assert.match(appSource, /cfg\.source === 'plan' \? 'disabled '/);
   assert.match(appSource, /source: 'noor-simulation-parent'/);
   assert.match(runtimeSource, /global\.NOOR_CLOUD_MODE = true/);
   assert.match(runtimeSource, /store\.restore\(request\.snapshot\)/);

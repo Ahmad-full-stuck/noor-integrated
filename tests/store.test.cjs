@@ -757,3 +757,30 @@ test('barrier does not generate an empty challenge when no barrier task is allow
   store.addBarrierTask(host.id, { title: 'مهمة مؤجلة ليوم آخر', days: String(otherDay) });
   assert.equal(store.daily().tasks.some(item => item.source === 'barrier'), false);
 });
+
+
+test('time-limited habit projects become automatically complete when their duration ends', async () => {
+  const store = await freshStore();
+  const today = store.todayStr();
+  const habit = store.addProject({
+    name: 'عادة محددة المدة',
+    type: 'عادة',
+    start_date: store.addDays(today, -4),
+    duration: 3,
+    days: '0,1,2,3,4,5,6'
+  });
+  const projected = store.getProject(habit.id);
+  assert.equal(projected.auto_completed, true);
+  assert.ok(projected.completed_at);
+  assert.equal(store.daily().tasks.some(task => task.source === 'project_habit' && task.project_id === habit.id), false);
+});
+
+test('archiving a quick capture removes it from the inbox and preserves restore access', async () => {
+  const store = await freshStore();
+  const capture = store.addCapture('فكرة أريد تصنيفها لاحقاً');
+  store.archiveCapture(capture.id);
+  assert.equal(store.getCaptures().some(item => item.id === capture.id), false);
+  assert.ok(store.getArchive().some(item => item.id === capture.id && item.type === 'التقاط'));
+  store.restoreArchived('التقاط', capture.id);
+  assert.ok(store.getCaptures().some(item => item.id === capture.id));
+});

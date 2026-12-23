@@ -504,7 +504,12 @@
       if (!source || typeof source !== 'object' || Array.isArray(source)) {
         throw new Error('يوجد مصدر غير صالح داخل المهمة');
       }
-      var type = source.type == null || source.type === '' ? 'link' : String(source.type);
+      if ((source.type != null && typeof source.type !== 'string') ||
+          (source.title != null && typeof source.title !== 'string') ||
+          (source.url != null && typeof source.url !== 'string')) {
+        throw new Error('نوع بيانات مصدر المهمة غير صالح');
+      }
+      var type = source.type == null || source.type === '' ? 'link' : source.type;
       var title = String(source.title == null ? '' : source.title).trim();
       var url = String(source.url == null ? '' : source.url).trim();
       if (title.length > 2000 || url.length > 4096 || type.length > 80) {
@@ -1484,6 +1489,7 @@
     var nextMode = b.mode === undefined ? null : checkedChoice(b.mode, ['sequence', 'parallel'], 'طريقة ترتيب المهمة', 'sequence');
     var nextSubtasksMode = b.subtasks_mode === undefined ? null
       : checkedChoice(b.subtasks_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
+    var nextSources = b.sources === undefined ? null : normalizeProjectTaskSources(b.sources);
     var nextTitle = b.title === undefined ? null : String(b.title || '').trim();
     if (nextTitle !== null && !nextTitle) throw new Error('عنوان المهمة مطلوب');
     if (b.subtasks_required !== undefined && typeof b.subtasks_required !== 'boolean') {
@@ -1500,7 +1506,6 @@
       if (projectTaskDone(id) < t.times) t.completed_at = null;
     }
     if (b.subtasks !== undefined) t.subtasks = normalizeSubs(b.subtasks, t.subtasks || []);
-    var nextSources = b.sources === undefined ? null : normalizeProjectTaskSources(b.sources);
     if (nextSources !== null) t.sources = nextSources;
     if (b.hours !== undefined) t.hours = Math.max(0, num(b.hours, 0));
     if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) t.completed_at = null;

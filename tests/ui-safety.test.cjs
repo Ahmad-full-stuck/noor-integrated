@@ -234,8 +234,8 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
 
   assert.match(indexSource, /data-page="simulation"/);
   assert.match(indexSource, /css\/simulation\.css\?v=1/);
-  assert.match(lockSource, /js\/app\.js\?v=27/);
-  assert.match(indexSource, /js\/lock\.js\?v=5/);
+  assert.match(lockSource, /js\/app\.js\?v=28/);
+  assert.match(indexSource, /js\/lock\.js\?v=6/);
   assert.match(appSource, /simulation: renderSimulation/);
   assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
   assert.match(appSource, /محاكاة خطتك تبدأ من حالة اليوم/);

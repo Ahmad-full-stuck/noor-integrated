@@ -144,12 +144,14 @@ test('goal planning assets receive fresh cache versions after a behavior change'
     path.join(__dirname, '..', 'public', 'js', 'lock.js'),
     'utf8'
   );
-  assert.ok(indexSource.includes('css/polish.css?v=6'));
+  assert.ok(indexSource.includes('css/style.css?v=23'));
+  assert.ok(indexSource.includes('css/auth.css?v=1'));
+  assert.ok(indexSource.includes('js/security.js?v=1'));
+  assert.ok(indexSource.includes('js/lock.js?v=17'));
+  assert.ok(!indexSource.includes('css/polish.css'));
   assert.ok(lockSource.includes('js/store.js?v=27'));
-  assert.ok(appSource.includes('js/store.js?v=27'));
-  assert.ok(indexSource.includes('js/lock.js?v=13'));
   assert.ok(lockSource.includes('js/cloud-sync.js?v=3'));
-  assert.ok(lockSource.includes('js/app.js?v=34'));
+  assert.ok(lockSource.includes('js/app.js?v=36'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
@@ -227,31 +229,32 @@ test('library search, capture inbox and quick navigation remain reachable', () =
 });
 
 
-test('day simulation lab is reachable, isolated, and keeps a readable mobile layout', () => {
+test('day simulation lab is removed from the interface and application runtime', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const lockSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'lock.js'), 'utf8');
-  const runtimeSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'simulation-runtime.js'), 'utf8');
-  const simulationCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'simulation.css'), 'utf8');
 
-  assert.match(indexSource, /data-page="simulation"/);
-  assert.match(indexSource, /css\/simulation\.css\?v=1/);
-  assert.match(lockSource, /js\/app\.js\?v=34/);
-  assert.match(indexSource, /js\/lock\.js\?v=13/);
-  assert.match(appSource, /simulation: renderSimulation/);
-  assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
-  assert.match(appSource, /محاكاة خطتك تبدأ من حالة اليوم/);
-assert.match(appSource, /cfg\\.source === 'plan' \\|\\| \\(sim && sim\\.loading\\) \\? 'disabled '/);
-  assert.match(appSource, /source: 'noor-simulation-parent'/);
-  assert.match(appSource, /state\.simulationRunId !== runId/);
-  assert.match(appSource, /state\.simulationRunId\+\+/);
-  assert.match(appSource, /sim && sim\.loading \? 'disabled' : ''/);
-  assert.match(runtimeSource, /global\.NOOR_CLOUD_MODE = true/);
-  assert.match(runtimeSource, /store\.restore\(request\.snapshot\)/);
-  assert.match(runtimeSource, /idempotent/);
-  assert.match(runtimeSource, /historicalSnapshots/);
-  assert.match(simulationCss, /@media\(max-width:640px\)/);
-  assert.match(simulationCss, /\.sim-day-grid/);
+  assert.doesNotMatch(indexSource, /data-page="simulation"|simulation\\.css|مختبر الأيام|مختبر محاكاة الأيام/);
+  assert.doesNotMatch(lockSource, /simulation-runtime\\.js|simulation\\.css/);
+  assert.doesNotMatch(appSource, /renderSimulation|startSimulation|simulation-runtime\\.js|simulationTimer|simulationConfig|NOOR_SIMULATION/);
 });
+
+test('journal filters have compact square controls and statistics remain inside safe content bounds', () => {
+  const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const styleSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+
+  assert.ok(indexSource.includes('css/style.css?v=23'));
+  assert.match(appSource, /<div class="filter-bar">/);
+  assert.match(appSource, /NoorApp\\.filterJournalSpace/);
+  assert.match(appSource, /NoorApp\\.filterJournal/);
+  assert.match(styleSource, /#content,\\s*\\.content-area\\s*\\{[^}]*box-sizing:\\s*border-box/s);
+  assert.match(styleSource, /body\\[data-page="stats"\\] \\.lib-hero > \\.lib-stat-card\\s*\\{[^}]*overflow:\\s*hidden/s);
+  assert.match(styleSource, /\\.filter-bar button\\s*\\{[^}]*appearance:\\s*none/s);
+  assert.match(styleSource, /\\.filter-bar button\\.active\\s*\\{[^}]*background:\\s*var\\(--text\\)/s);
+});
+
+});
+
+test('encrypted cloud synchronization
 
 test('encrypted cloud synchronization retains ownership of its connection indicator', () => {
   assert.match(appSource, /if \(!global\.NOOR_CLOUD_MODE\)/);

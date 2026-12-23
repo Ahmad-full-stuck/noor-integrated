@@ -1806,3 +1806,22 @@ test('library unlink repairs one-sided stale references and rejects missing or a
   store.archiveProject(archivedProject.id);
   assert.throws(() => store.unlinkLibraryFromProject(archivedProject.id, library.id), /غير موجود أو مؤرشف/);
 });
+
+test('journal records accept only supported types, spaces and valid period ranges', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.addJournal({ type: 'نوع مجهول', body: 'محتوى' }), /نوع التدوينة/);
+  assert.throws(() => store.addJournal({ space: 'مساحة غير موجودة', body: 'محتوى' }), /مساحة التدوينة/);
+  assert.throws(() => store.addJournal({ type: 'مراجعة شهرية', body: 'محتوى', period_day: 1.5 }), /يوم الفترة/);
+  assert.throws(() => store.addJournal({ body: 'محتوى', period_start: '2027-02-30' }), /تاريخ بداية الفترة/);
+  assert.throws(() => store.addJournal({ body: 'محتوى', period_start: '2027-02-10', period_end: '2027-02-01' }), /نهاية الفترة/);
+  assert.throws(() => store.deleteJournal('missing-entry'), /التدوينة غير موجودة/);
+  assert.throws(() => store.deleteJournal('cap-missing-capture'), /الالتقاط غير موجود/);
+
+  const weekly = store.addJournal({
+    type: 'مراجعة أسبوعية', space: 'وعي ذاتي', body: 'مراجعة الأسبوع',
+    period_day: '7', period_start: '2027-01-01', period_end: '2027-01-07'
+  });
+  assert.equal(weekly.type, 'مراجعة أسبوعية');
+  assert.equal(weekly.period_day, 7);
+  assert.equal(weekly.period_end, '2027-01-07');
+});

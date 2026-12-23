@@ -2133,12 +2133,30 @@
     if (!body) throw new Error('المحتوى مطلوب');
     var journalDate = String(b.date || todayStr());
     if (!validDateString(journalDate)) throw new Error('تاريخ التدوينة غير صالح');
+    var journalType = checkedChoice(b.type, [
+      'يومية', 'مشاعر', 'قرار', 'فكرة', 'معرفة', 'مراجعة أسبوعية', 'مراجعة شهرية'
+    ], 'نوع التدوينة', 'يومية');
+    var journalSpace = checkedChoice(b.space, [
+      'وعي ذاتي', 'تجميع معرفة', 'مشاريع'
+    ], 'مساحة التدوينة', 'وعي ذاتي');
+    var periodDay = null;
+    if (b.period_day != null) {
+      periodDay = Number(b.period_day);
+      if (!Number.isInteger(periodDay) || periodDay < 1 || periodDay > 36525) {
+        throw new Error('يوم الفترة يجب أن يكون عدداً صحيحاً بين 1 و36525');
+      }
+    }
+    var periodStart = String(b.period_start || '');
+    var periodEnd = String(b.period_end || '');
+    if (periodStart && !validDateString(periodStart)) throw new Error('تاريخ بداية الفترة غير صالح');
+    if (periodEnd && !validDateString(periodEnd)) throw new Error('تاريخ نهاية الفترة غير صالح');
+    if (periodStart && periodEnd && periodEnd < periodStart) throw new Error('نهاية الفترة تسبق بدايتها');
     var j = {
-      id: uid(), date: journalDate, type: b.type || 'يومية',
-      title: String(b.title || ''), body: body, mood: b.mood || '',
-      space: b.space || 'وعي ذاتي', tags: String(b.tags || ''),
-      period_day: b.period_day == null ? null : Math.max(1, num(b.period_day, 1)),
-      period_start: b.period_start || '', period_end: b.period_end || '',
+      id: uid(), date: journalDate, type: journalType,
+      title: String(b.title || ''), body: body, mood: String(b.mood || ''),
+      space: journalSpace, tags: String(b.tags || ''),
+      period_day: periodDay,
+      period_start: periodStart, period_end: periodEnd,
       created_at: now()
     };
     db.journal.push(j);
@@ -2162,11 +2180,14 @@
   function deleteJournal(id) {
     var key = String(id);
     if (key.indexOf('cap-') === 0) {
-      db.captures = db.captures.filter(function (x) { return String(x.id) !== key.slice(4); });
+      var captureId = key.slice(4);
+      if (!find(db.captures, captureId)) throw new Error('الالتقاط غير موجود');
+      db.captures = db.captures.filter(function (x) { return String(x.id) !== captureId; });
     } else {
       var entry = find(db.journal, key);
-      var entryDate = entry && entry.date;
-      var wasDaily = entry && entry.type === 'يومية';
+      if (!entry) throw new Error('التدوينة غير موجودة');
+      var entryDate = entry.date;
+      var wasDaily = entry.type === 'يومية';
       db.journal = db.journal.filter(function (x) { return String(x.id) !== key; });
       if (wasDaily && entryDate) syncJournalTaskForDate(entryDate, true);
     }

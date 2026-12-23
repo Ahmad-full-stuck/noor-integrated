@@ -1924,7 +1924,7 @@
     var dateInput = $('#simStartDate');
     var startDate = dateInput ? dateInput.value : S.todayStr();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return toast('اختر تاريخ بداية صحيحاً', 'bad');
-    if (cfg.source === 'plan' && startDate < S.todayStr()) return toast('محاكاة خطتك تبدأ من اليوم أو تاريخ لاحق؛ لا يمكن إعادة بناء تاريخ قديم من لقطة حالية', 'bad');
+    if (cfg.source === 'plan' && startDate !== S.todayStr()) return toast('محاكاة خطتك تبدأ من حالة اليوم؛ استخدم السيناريو التجريبي لتجربة تاريخ آخر', 'bad');
     if (cfg.source === 'plan' && !(S.hasData && S.hasData())) return toast('لا توجد بيانات لمحاكاتها', 'bad');
     stopSimulationPlayback();
     state.simulation = {
@@ -2020,9 +2020,9 @@
       ? 'ستُستخدم نسخة مؤقتة من خطتك وإعداداتك ومشاريعك، دون تعديل الخزنة الأصلية.'
       : 'سيُنشأ سيناريو مستقل يتضمن مشروعاً متسلسلاً ومشروعاً متوازياً وعادات وراحة وتحديات.';
     var configuredStartDate = sim && sim.config ? sim.config.startDate : S.todayStr();
-    if (cfg.source === 'plan' && configuredStartDate < S.todayStr()) configuredStartDate = S.todayStr();
+    if (cfg.source === 'plan') configuredStartDate = S.todayStr();
     var config = '<div class="sim-config-grid">' +
-      '<label class="sim-field"><span>بداية الرحلة</span><input class="input" id="simStartDate" type="date" ' + (cfg.source === 'plan' ? 'min="' + esc(S.todayStr()) + '" ' : '') + 'value="' + esc(configuredStartDate) + '"></label>' +
+      '<label class="sim-field"><span>بداية الرحلة</span><input class="input" id="simStartDate" type="date" ' + (cfg.source === 'plan' ? 'disabled ' : '') + 'value="' + esc(configuredStartDate) + '"></label>' +
       '<div class="sim-field"><span>مدى المحاكاة</span><div class="sim-choice-row">' + daysButtons + '</div></div>' +
       '</div><div class="sim-field"><span>أسلوب التنفيذ الافتراضي</span><div class="sim-profile-grid">' + profileButtons + '</div></div>' +
       '<div class="sim-field"><span>مصدر البيانات</span><div class="sim-source-grid">' + sourceButtons + '</div><p class="sim-source-note">' + sourceNote + '</p></div>' +

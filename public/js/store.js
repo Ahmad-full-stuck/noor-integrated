@@ -378,6 +378,13 @@
   }
 
   /* ===== المهام اليومية ===== */
+  function checkedRepeatCount(value) {
+    var count = Number(value);
+    if (!Number.isInteger(count) || count < 1 || count > 36525) {
+      throw new Error('عدد مرات التنفيذ يجب أن يكون عدداً صحيحاً بين 1 و36525');
+    }
+    return count;
+  }
   function projectTaskDone(ptId) {
     var pt = find(db.project_tasks, ptId);
     return pt ? Math.max(0, num(pt.repeat_done, num(pt.done_count, 0))) : 0;
@@ -1081,15 +1088,18 @@
     if (t) { t.done = !t.done; save(); }
   }
   function addProjectTask(projectId, b) {
+    b = b || {};
     var owner = find(db.projects, projectId);
     if (!owner || owner.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
+    var repeatCount = checkedRepeatCount(b.repeat_required !== undefined
+      ? b.repeat_required : (b.times !== undefined ? b.times : 1));
     var t = {
       id: uid(), project_id: String(projectId), title: title, desc: String(b.desc || ''),
       days: b.days || '',
-      times: Math.max(1, num(b.repeat_required, num(b.times, 1))),
-      repeat_required: Math.max(1, num(b.repeat_required, num(b.times, 1))),
+      times: repeatCount,
+      repeat_required: repeatCount,
       repeat_done: 0, done_count: 0, mode: b.mode || 'sequence',
       subtasks: normalizeSubs(b.subtasks, []),
       subtasks_mode: b.subtasks_mode || 'sequence',
@@ -1103,11 +1113,15 @@
     save(); return clone(t);
   }
   function updateProjectTask(id, b) {
+    b = b || {};
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    var nextRepeatCount = b.times !== undefined || b.repeat_required !== undefined
+      ? checkedRepeatCount(b.repeat_required !== undefined ? b.repeat_required : b.times)
+      : null;
     ['title','desc','days','mode','completed_at','subtasks_mode','subtasks_required'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
-    if (b.times !== undefined || b.repeat_required !== undefined) {
-      t.times = Math.max(1, num(b.repeat_required, num(b.times, 1)));
+    if (nextRepeatCount !== null) {
+      t.times = nextRepeatCount;
       t.repeat_required = t.times;
       if (projectTaskDone(id) < t.times) t.completed_at = null;
     }
@@ -1437,15 +1451,22 @@
     });
   }
   function addDesire(b) {
+    b = b || {};
     var text = String(b.text || '').trim();
     if (!text) throw new Error('الرغبة مطلوبة');
+    var rawTarget = b.target_pct === undefined ? 80 : Number(b.target_pct);
+    if (!Number.isInteger(rawTarget) || rawTarget < 1 || rawTarget > 100) {
+      throw new Error('النسبة المستهدفة يجب أن تكون عدداً صحيحاً بين 1 و100');
+    }
+    var weekStartDate = String(b.week_start || weekStart(todayStr()));
+    if (!validDateString(weekStartDate)) throw new Error('تاريخ بداية أسبوع الرغبة غير صالح');
     if (b.challenge_id) {
       var linkedChallenge = find(db.challenges, b.challenge_id);
       if (!linkedChallenge || linkedChallenge.archived_at) throw new Error('التحدي المرتبط بالرغبة غير موجود أو مؤرشف');
     }
     var d = {
-      id: uid(), text: text, week_start: b.week_start || weekStart(todayStr()),
-      target_pct: num(b.target_pct, 80), challenge_id: b.challenge_id ? String(b.challenge_id) : null,
+      id: uid(), text: text, week_start: weekStartDate,
+      target_pct: rawTarget, challenge_id: b.challenge_id ? String(b.challenge_id) : null,
       archived_at: null
     };
     db.desires.push(d); save(); return clone(d);

@@ -1058,3 +1058,27 @@ test('library project links reject archived or missing projects without partiall
   assert.deepEqual(unchanged.project_ids, [project.id]);
   assert.throws(() => store.linkLibraryToProject(archivedProject.id, library.id), /المشروع أو المصدر غير موجود أو مؤرشف/);
 });
+
+test('project task repetition targets must be whole positive counts and updates must be atomic', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع التكرار المنضبط' });
+  assert.throws(() => store.addProjectTask(project.id, { title: 'عدد كسري', times: 1.5 }), /عدد مرات التنفيذ/);
+  assert.throws(() => store.addProjectTask(project.id, { title: 'عدد صفري', times: 0 }), /عدد مرات التنفيذ/);
+  const task = store.addProjectTask(project.id, { title: 'تنفيذ صحيح', times: 2 });
+  assert.equal(task.times, 2);
+  assert.throws(() => store.updateProjectTask(task.id, { title: 'عنوان جزئي لا يحفظ', times: 1.5 }), /عدد مرات التنفيذ/);
+  const unchanged = store.getProjects().find(item => item.id === project.id).tasks.find(item => item.id === task.id);
+  assert.equal(unchanged.title, 'تنفيذ صحيح');
+  assert.equal(unchanged.times, 2);
+});
+
+test('desire target percentages reject blank, fractional and out-of-range values', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.addDesire({ text: 'نسبة فارغة', target_pct: '' }), /النسبة المستهدفة/);
+  assert.throws(() => store.addDesire({ text: 'نسبة كسرية', target_pct: 80.5 }), /النسبة المستهدفة/);
+  assert.throws(() => store.addDesire({ text: 'نسبة أكبر من الحد', target_pct: 101 }), /النسبة المستهدفة/);
+  assert.throws(() => store.addDesire({ text: 'تاريخ أسبوع غير صالح', week_start: '2027-02-30' }), /تاريخ بداية أسبوع الرغبة/);
+  const valid = store.addDesire({ text: 'رغبة صحيحة', target_pct: 80 });
+  assert.equal(valid.target_pct, 80);
+  assert.equal(store.getDesires().find(item => item.id === valid.id).target_pct, 80);
+});

@@ -8,7 +8,7 @@
 
   function pad(value) { return String(value).padStart(2, '0'); }
   function localDate(value) {
-    return value.getFullYear() + '-' + pad(value.getMonth() + 1) + '-' + pad(value.getDate());
+    return String(value.getFullYear()).padStart(4, '0') + '-' + pad(value.getMonth() + 1) + '-' + pad(value.getDate());
   }
   function fixedTime() { return simulationDate + 'T12:00:00'; }
 

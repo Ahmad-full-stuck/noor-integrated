@@ -203,3 +203,15 @@ test('90-day profiles stay distinct and carried rest tasks never duplicate', asy
   assert.ok(disciplined.result.summary.averageCompletion >= 80);
   assert.ok(disciplined.result.summary.averageCompletion <= 98);
 });
+
+test('simulation crosses from year 0099 into 0100 with valid daily snapshots', async () => {
+  const { result } = await runSimulation({ startDate: '0099-12-30', days: 5, profile: 'balanced' });
+  assert.deepEqual(
+    Array.from(result.days, day => day.date),
+    ['0099-12-30', '0099-12-31', '0100-01-01', '0100-01-02', '0100-01-03']
+  );
+  assert.equal(result.summary.snapshots, 5);
+  assert.equal(result.summary.idempotentDays, 5);
+  assert.equal(result.summary.issueCount, 0);
+  assert.equal(result.summary.healthPercent, 100);
+});

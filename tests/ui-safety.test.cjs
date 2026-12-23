@@ -54,6 +54,8 @@ test('unsafe URL schemes are rejected while ordinary HTTP(S) links are retained'
   const safe = helpers.noorTestHelpers.safeHttpUrl;
   assert.equal(safe('javascript:alert(1)'), '');
   assert.equal(safe('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(safe('https://user:password@example.com/private'), '');
+  assert.equal(safe('https://token@example.com/path'), '');
   assert.equal(safe('file:///C:/private/noor.db'), '');
   assert.equal(safe('vbscript:msgbox(1)'), '');
   assert.equal(safe('https://example.com/path'), 'https://example.com/path');

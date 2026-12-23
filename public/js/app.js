@@ -45,6 +45,8 @@
     try {
       var parsed = new URL(raw);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      /* Never persist or render links that embed usernames, passwords or access tokens. */
+      if (parsed.username || parsed.password) return '';
       return esc(parsed.href);
     } catch (_) { return ''; }
   }

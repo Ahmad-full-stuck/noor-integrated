@@ -125,6 +125,49 @@
 
   var db = fresh();
 
+  function validateIntegratedData(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('بيانات النسخة غير صالحة.');
+    }
+    if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
+      throw new Error('إعدادات النسخة غير صالحة.');
+    }
+
+    var defaults = fresh();
+    Object.keys(defaults).forEach(function (key) {
+      if (key === 'settings' || data[key] === undefined) return;
+      if (!Array.isArray(data[key])) throw new Error('نوع مجموعة البيانات غير صالح: ' + key);
+      data[key].forEach(function (item) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          throw new Error('يوجد سجل غير صالح داخل مجموعة البيانات: ' + key);
+        }
+      });
+    });
+
+    (Array.isArray(data.tasks) ? data.tasks : []).forEach(function (task) {
+      if (task.subs !== undefined && !Array.isArray(task.subs)) {
+        throw new Error('قائمة الخطوات الفرعية لمهمة غير صالحة.');
+      }
+    });
+    (Array.isArray(data.projects) ? data.projects : []).forEach(function (project) {
+      if (project.study !== undefined && !Array.isArray(project.study)) {
+        throw new Error('قائمة الدراسة داخل مشروع غير صالحة.');
+      }
+    });
+  }
+
+  function replaceDatabase(next, shouldBackfill) {
+    validateIntegratedData(next);
+    var previous = db;
+    db = next;
+    try {
+      if (shouldBackfill) backfill();
+    } catch (error) {
+      db = previous;
+      throw error;
+    }
+  }
+
   function backfill() {
     var f = fresh();
     var hadSavedPlanStart = !!(db.settings && db.settings.plan_start);
@@ -737,13 +780,15 @@
   function addTask(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
+    var taskDate = String(b.date || todayStr());
+    if (!validDateString(taskDate)) throw new Error('تاريخ المهمة غير صالح');
     var t = {
-      id: uid(), date: b.date || todayStr(), title: title, desc: String(b.desc || ''),
+      id: uid(), date: taskDate, title: title, desc: String(b.desc || ''),
       project_id: b.project_id ? String(b.project_id) : null,
       source: 'manual', done: 0, carried: 0,
       subs: normalizeSubs(b.subs, [], { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode }),
       subs_mode: b.subs_mode || 'sequence', subs_source: String(b.subs_source || ''),
-      sort: nextSort(db.tasks.filter(function (x) { return x.date === (b.date || todayStr()); })),
+      sort: nextSort(db.tasks.filter(function (x) { return x.date === taskDate; })),
       created_at: now(), archived_at: null
     };
     db.tasks.push(t); save(); return clone(t);
@@ -755,7 +800,11 @@
     if (b.title !== undefined) t.title = String(b.title || '').trim() || t.title;
     if (b.desc !== undefined) t.desc = String(b.desc || '');
     if (b.project_id !== undefined) t.project_id = b.project_id ? String(b.project_id) : null;
-    if (b.date !== undefined) t.date = b.date;
+    if (b.date !== undefined) {
+      var nextDate = String(b.date || '');
+      if (!validDateString(nextDate)) throw new Error('تاريخ المهمة غير صالح');
+      t.date = nextDate;
+    }
     if (b.subs !== undefined || b.optional_subs !== undefined) {
       var nextSubs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,
         { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode });
@@ -907,6 +956,8 @@
   function addProject(b) {
     var name = String(b.name || '').trim();
     if (!name) throw new Error('اسم المشروع مطلوب');
+    var projectStart = String(b.start_date || todayStr()).slice(0, 10);
+    if (!validDateString(projectStart)) throw new Error('تاريخ بداية المشروع غير صالح');
     var p = {
       id: uid(), name: name, type: b.type || 'عام', goal_id: b.goal_id ? String(b.goal_id) : null,
       notes: String(b.notes || ''), color: b.color || '#B85C38',
@@ -915,7 +966,7 @@
       cover: String(b.cover || ''), file: String(b.file || ''), file_name: String(b.file_name || ''),
       video_url: String(b.video_url || ''), completed_at: null,
       study: [],
-      duration: num(b.duration, 0), days: String(b.days || ''), start_date: String(b.start_date || todayStr()).slice(0, 10), flow: b.flow || 'sequence',
+      duration: num(b.duration, 0), days: String(b.days || ''), start_date: projectStart, flow: b.flow || 'sequence',
       library_ids: (b.library_ids || []).map(String),
       active: 1, sort: nextSort(db.projects), focused: !!b.focused, created_at: now(), archived_at: null
     };
@@ -924,6 +975,9 @@
   function updateProject(id, b) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
+    if (b.start_date !== undefined && !validDateString(b.start_date)) {
+      throw new Error('تاريخ بداية المشروع غير صالح');
+    }
     ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused','start_date','days'].forEach(function (k) {
       if (b[k] !== undefined) p[k] = (k === 'goal_id' && b[k]) ? String(b[k]) : b[k];
     });
@@ -1019,6 +1073,8 @@
     if (t) { t.done = !t.done; save(); }
   }
   function addProjectTask(projectId, b) {
+    var owner = find(db.projects, projectId);
+    if (!owner || owner.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var t = {
@@ -1034,7 +1090,9 @@
       completed_at: null, hours: Math.max(0, num(b.hours, 0)),
       sort: nextSort(db.project_tasks.filter(function (x) { return String(x.project_id) === String(projectId); }))
     };
-    db.project_tasks.push(t); save(); return clone(t);
+    db.project_tasks.push(t);
+    syncProjectCompletion(projectId);
+    save(); return clone(t);
   }
   function updateProjectTask(id, b) {
     var t = find(db.project_tasks, id);
@@ -1049,6 +1107,7 @@
     if (b.sources !== undefined) t.sources = Array.isArray(b.sources) ? clone(b.sources) : [];
     if (b.hours !== undefined) t.hours = Math.max(0, num(b.hours, 0));
     if (t.subtasks_required !== false && !requiredSubtasksComplete(t.subtasks || [])) t.completed_at = null;
+    syncProjectCompletion(t.project_id);
     save(); return clone(t);
   }
   function reorderProjectTasks(projectId, ids) {
@@ -1067,6 +1126,7 @@
     db.tasks.forEach(function (task) {
       if (task.source === 'project' && String(task.src_id) === String(id) && !task.archived_at) task.archived_at = at;
     });
+    syncProjectCompletion(t.project_id);
     save();
   }
   function toggleProjectTask(id) {
@@ -1287,6 +1347,8 @@
     db.barrier_hosts.push(h); save(); return clone(h);
   }
   function addBarrierTask(hostId, b) {
+    var host = find(db.barrier_hosts, hostId);
+    if (!host || host.archived_at) throw new Error('الحاجز غير موجود أو مؤرشف');
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var t = {
@@ -1490,8 +1552,10 @@
   function addJournal(b) {
     var body = String(b.body || '').trim();
     if (!body) throw new Error('المحتوى مطلوب');
+    var journalDate = String(b.date || todayStr());
+    if (!validDateString(journalDate)) throw new Error('تاريخ التدوينة غير صالح');
     var j = {
-      id: uid(), date: b.date || todayStr(), type: b.type || 'يومية',
+      id: uid(), date: journalDate, type: b.type || 'يومية',
       title: String(b.title || ''), body: body, mood: b.mood || '',
       space: b.space || 'وعي ذاتي', tags: String(b.tags || ''),
       period_day: b.period_day == null ? null : Math.max(1, num(b.period_day, 1)),
@@ -2309,17 +2373,14 @@
     return { app: 'noor', version: 3, exported_at: now(), data: clone(db) };
   }
   function restore(snapshot) {
-    if (!snapshot || typeof snapshot !== 'object') throw new Error('النسخة غير صالحة');
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) throw new Error('النسخة غير صالحة');
     var incoming = snapshot.data && snapshot.data.settings ? snapshot.data : snapshot;
-    if (!incoming || !incoming.settings || typeof incoming.settings !== 'object') {
-      throw new Error('بيانات النسخة لا تحتوي على الإعدادات المطلوبة');
+    if (!incoming || !incoming.settings || typeof incoming.settings !== 'object' || Array.isArray(incoming.settings)) {
+      throw new Error('بيانات النسخة لا تحتوي على إعدادات صالحة');
     }
-    if (snapshot.app === 'noor' && Number(snapshot.version || 0) < 3) {
-      db = migrateLegacySnapshot(snapshot);
-    } else {
-      db = clone(incoming);
-      backfill();
-    }
+    var isLegacy = snapshot.app === 'noor' && Number(snapshot.version || 0) < 3;
+    var next = isLegacy ? migrateLegacySnapshot(snapshot) : clone(incoming);
+    replaceDatabase(next, !isLegacy);
     persistLocal();
     return dump();
   }
@@ -2332,13 +2393,17 @@
     function exportData() { return JSON.stringify(db, null, 2); }
   function importData(json) {
     var d = typeof json === 'string' ? JSON.parse(json) : json;
-    if (!d) throw new Error('ملف غير صالح');
-    if (d.app === 'noor' && d.data && d.data.settings) restore(d);
-    else {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('ملف غير صالح');
+    if (d.app === 'noor' && d.data && d.data.settings) {
+      restore(d);
+      /* restore also applies remote sync data; only user import schedules a new cloud save. */
+      save();
+    } else {
       var incoming = d.data && d.data.settings ? d.data : d;
-      if (!incoming.settings) throw new Error('ملف غير صالح');
-      db = clone(incoming);
-      backfill();
+      if (!incoming.settings || typeof incoming.settings !== 'object' || Array.isArray(incoming.settings)) {
+        throw new Error('ملف غير صالح');
+      }
+      replaceDatabase(clone(incoming), true);
       save();
     }
   }

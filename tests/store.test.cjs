@@ -11,10 +11,12 @@ const storeSource = fs.readFileSync(
   'utf8'
 );
 
-function createStore(DateCtor = Date, initialState = null) {
+function createStore(DateCtor = Date, initialState = null, options = {}) {
   const values = new Map();
   if (initialState) values.set('noor_integrated_v1', JSON.stringify(initialState));
   const fakeWindow = {
+    NOOR_CLOUD_MODE: !!options.cloudMode,
+    NoorPersistHook: options.persistHook,
     localStorage: {
       getItem(key) { return values.has(key) ? values.get(key) : null; },
       setItem(key, value) { values.set(key, String(value)); }
@@ -826,4 +828,94 @@ test('an unfinished rest-day item is carried forward instead of duplicated on th
     t => t.source === 'rest' && t.src_id === definition.id && !t.archived_at
   );
   assert.equal(stored.length, 1);
+});
+
+test('malformed restore is rejected without replacing the current working data', async () => {
+  const store = await freshStore();
+  store.addTask({ title: 'بيانات حالية يجب أن تبقى' });
+  const before = JSON.stringify(store.dump().data);
+  const malformed = store.dump();
+  malformed.data.tasks = { not: 'an array' };
+
+  assert.throws(() => store.restore(malformed), /نوع مجموعة البيانات غير صالح/);
+  assert.equal(JSON.stringify(store.dump().data), before);
+});
+
+test('malformed import rows and nested task steps are rejected atomically', async () => {
+  const store = await freshStore();
+  store.addTask({ title: 'لا تستبدل هذه المهمة' });
+  const before = JSON.stringify(store.dump().data);
+  const invalidRows = store.dump();
+  invalidRows.data.tasks = [null];
+  assert.throws(() => store.importData(invalidRows), /سجل غير صالح/);
+  assert.equal(JSON.stringify(store.dump().data), before);
+
+  const invalidNested = store.dump();
+  invalidNested.data.tasks[0].subs = { broken: true };
+  assert.throws(() => store.restore(invalidNested), /الخطوات الفرعية/);
+  assert.equal(JSON.stringify(store.dump().data), before);
+});
+
+test('importing a modern Noor backup schedules the encrypted cloud persistence hook', async () => {
+  let persistCalls = 0;
+  const store = createStore(Date, null, {
+    cloudMode: true,
+    persistHook() { persistCalls++; }
+  });
+  await store.ready;
+  const backup = store.dump();
+  backup.data.settings.plan_start = store.addDays(store.todayStr(), -30);
+
+  store.importData(backup);
+  assert.equal(persistCalls, 1);
+  assert.equal(store.getSettings().plan_start, backup.data.settings.plan_start);
+});
+
+test('adding a task to a completed project reopens it and makes the new task eligible', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع قابل للتمديد' });
+  const first = store.addProjectTask(project.id, { title: 'المهمة الأولى', days: '0,1,2,3,4,5,6' });
+  const firstOccurrence = store.daily().tasks.find(item => item.source === 'project' && item.src_id === first.id);
+  assert.ok(firstOccurrence);
+  store.toggleProjectTask(first.id);
+  assert.ok(store.getProject(project.id).completed_at);
+
+  const second = store.addProjectTask(project.id, { title: 'المهمة المضافة لاحقاً', days: '0,1,2,3,4,5,6' });
+  assert.equal(store.getProject(project.id).completed_at, null);
+  assert.ok(store.daily().tasks.some(item => item.source === 'project' && item.src_id === second.id));
+});
+
+test('raising a completed project task repeat target reopens its parent project', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع التكرار' });
+  const task = store.addProjectTask(project.id, { title: 'تنفيذ مرتين', days: '0,1,2,3,4,5,6', times: 1 });
+  const occurrence = store.daily().tasks.find(item => item.source === 'project' && item.src_id === task.id);
+  assert.ok(occurrence);
+  store.toggleProjectTask(task.id);
+  assert.ok(store.getProject(project.id).completed_at);
+
+  store.updateProjectTask(task.id, { times: 2 });
+  assert.equal(store.getProject(project.id).completed_at, null);
+});
+
+test('project and barrier task definitions cannot be attached to missing or archived parents', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.addProjectTask('missing-project', { title: 'مهمة يتيمة' }), /المشروع غير موجود/);
+  assert.throws(() => store.addBarrierTask('missing-host', { title: 'مهمة حاجز يتيمة' }), /الحاجز غير موجود/);
+
+  const project = store.addProject({ name: 'مشروع مؤرشف' });
+  store.archiveProject(project.id);
+  assert.throws(() => store.addProjectTask(project.id, { title: 'مهمة داخل مشروع مؤرشف' }), /المشروع غير موجود/);
+});
+
+test('task, journal and project date inputs reject impossible calendar dates', async () => {
+  const store = await freshStore();
+  const task = store.addTask({ title: 'مهمة بتاريخ صالح' });
+  const originalDate = task.date;
+  assert.throws(() => store.addTask({ title: 'مهمة بتاريخ مستحيل', date: '2027-02-30' }), /تاريخ المهمة غير صالح/);
+  assert.throws(() => store.updateTask(task.id, { date: '2027-02-30' }), /تاريخ المهمة غير صالح/);
+  assert.equal(store.dump().data.tasks.find(item => item.id === task.id).date, originalDate);
+
+  assert.throws(() => store.addJournal({ body: 'تدوينة بتاريخ مستحيل', date: '2027-02-30' }), /تاريخ التدوينة غير صالح/);
+  assert.throws(() => store.addProject({ name: 'مشروع بتاريخ مستحيل', start_date: '2027-02-30' }), /تاريخ بداية المشروع غير صالح/);
 });

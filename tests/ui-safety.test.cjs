@@ -254,7 +254,7 @@ test('journal filters have compact square controls and statistics remain inside 
   assert.ok(appSource.includes('NoorApp.filterJournalSpace'));
   assert.ok(appSource.includes('NoorApp.filterJournal'));
   assert.ok(appSource.includes('<div class="lib-hero stats-metrics-grid">'));
-  assert.ok(appSource.includes('class="lib-stat-card stats-metric-card'));
+  assert.ok(appSource.includes('class="card lib-stat-card stats-metric-card'));
   assert.ok(appSource.includes('class="lib-stat-num stats-metric-value"'));
   assert.ok(styleSource.includes('body[data-page="stats"] .content-area'));
   assert.ok(styleSource.includes('grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr))'));

@@ -1999,6 +1999,53 @@ test('undated goals keep empty dates and can be edited without assigning a durat
   assert.equal(updated.end_date, '');
 });
 
+test('regular import detects a merge catalog and preserves the existing vault', async () => {
+  const store = await freshStore();
+  store.addTask({ title: 'مهمة يجب أن تبقى' });
+  const value = store.addValue({ name: 'الرياضة' });
+  const existingGoal = store.addGoal({
+    title: 'مواي  تاي', value_id: value.id, schedule_mode: 'undated'
+  });
+  const catalog = {
+    format: 'noor-merge-v1',
+    values: [
+      { name: 'الرياضة', goals: ['مواي تاي', 'ملاكمة'] },
+      { name: 'الشخصية', goals: ['الثقة والجرأة'] }
+    ]
+  };
+
+  const first = store.importData(JSON.stringify(catalog));
+  assert.deepEqual(first, {
+    values_added: 1, goals_added: 2, values_skipped: 1, goals_skipped: 1
+  });
+  assert.ok(store.daily().tasks.some(task => task.title === 'مهمة يجب أن تبقى'));
+  assert.ok(store.getGoals().some(goal => goal.id === existingGoal.id));
+  assert.equal(store.getValues().length, 2);
+  assert.equal(store.getGoals().length, 3);
+
+  const second = store.importData(catalog);
+  assert.deepEqual(second, {
+    values_added: 0, goals_added: 0, values_skipped: 2, goals_skipped: 3
+  });
+  assert.equal(store.getValues().length, 2);
+  assert.equal(store.getGoals().length, 3);
+});
+
+test('invalid merge catalogs are rejected before any vault mutation', async () => {
+  const store = await freshStore();
+  store.addTask({ title: 'بيانات محفوظة' });
+  const before = JSON.stringify(store.dump().data);
+  const malformed = {
+    format: 'noor-merge-v1',
+    values: [
+      { name: 'قيمة صالحة', goals: ['هدف صالح'] },
+      { name: 'قيمة تالفة', goals: [null] }
+    ]
+  };
+  assert.throws(() => store.importData(malformed), /تسمية هدف غير صالحة/);
+  assert.equal(JSON.stringify(store.dump().data), before);
+});
+
 test('merge import preserves existing records and safely skips duplicates', async () => {
   const store = await freshStore();
   const existingValue = store.addValue({ name: 'الرياضة' });

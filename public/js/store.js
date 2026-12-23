@@ -37,7 +37,11 @@
   }
   function parseDay(s) {
     var p = String(s || '').split('-').map(Number);
-    return Date.UTC(p[0], (p[1] || 1) - 1, p[2] || 1);
+    /* Date.UTC remaps years 0–99 to 1900–1999; setUTCFullYear preserves the literal year. */
+    var date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(p[0], (p[1] || 1) - 1, p[2] || 1);
+    return date.getTime();
   }
   function addDays(s, n) {
     var d = new Date(parseDay(s) + n * 86400000);

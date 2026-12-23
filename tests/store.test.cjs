@@ -43,6 +43,14 @@ async function freshStore() {
   return store;
 }
 
+test('calendar arithmetic preserves four-digit years below 0100', async () => {
+  const store = await freshStore();
+  assert.equal(store.addDays('0099-12-31', 1), '0100-01-01');
+  assert.equal(store.addDays('0001-02-28', 1), '0001-03-01');
+  assert.equal(store.addDays('0004-02-28', 1), '0004-02-29');
+  assert.equal(store.addDays('0000-02-28', 1), '0000-02-29');
+});
+
 test('plan day uses a stable start date, not the earliest later entry', async () => {
   const store = await freshStore();
   const originalDay = store.planDay();

@@ -3550,3 +3550,82 @@ body[data-page="stats"] .card-head { flex-wrap: wrap; }
   .noor-subtask-preview-level { padding-inline-start: calc(min(var(--subtask-depth, 0), 5) * 7px); }
   .noor-daily-subtasks { padding-inline-start: calc(min(var(--subtask-depth, 0), 5) * 8px); }
 }
+
+
+/* إصلاح احتواء نصوص الإحصائيات — يمنع تمدد الشبكات وتداخل الكلمات */
+body[data-page="stats"] .lib-hero {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+body[data-page="stats"] .lib-hero > .lib-stat-card,
+body[data-page="stats"] .lib-stat-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+body[data-page="stats"] .lib-stat-num {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  font-size: clamp(22px, 3.4vw, 38px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
+}
+body[data-page="stats"] .lib-stat-num small {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+}
+body[data-page="stats"] .lib-stat-label,
+body[data-page="stats"] .lib-stat-card .count {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.55;
+}
+body[data-page="stats"] .card-head,
+body[data-page="stats"] .card-head > *,
+body[data-page="stats"] .card-head .item-title,
+body[data-page="stats"] .card-head .item-sub {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body[data-page="stats"] .card-body {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+body[data-page="stats"] table th,
+body[data-page="stats"] table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: top;
+}
+@media (max-width: 760px) {
+  body[data-page="stats"] .lib-hero {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body[data-page="stats"] table {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+}
+@media (max-width: 360px) {
+  body[data-page="stats"] .lib-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

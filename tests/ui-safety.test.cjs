@@ -293,3 +293,29 @@ test('daily task editor locks the project selector for generated project tasks',
   assert.ok(appSource.includes("(canRelinkProject ? '' : ' disabled')"));
   assert.ok(appSource.includes('يرتبط المشروع بهذه المهمة تلقائياً'));
 });
+
+
+test('starter values catalog contains exactly nine values and 98 title-only goals', () => {
+  const catalog = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'data', 'ahmad-goals.json'),
+    'utf8'
+  ));
+  assert.equal(catalog.format, 'noor-merge-v1');
+  assert.equal(catalog.values.length, 9);
+  assert.equal(catalog.values.reduce((sum, value) => sum + value.goals.length, 0), 98);
+  assert.equal(catalog.values[8].name, 'المهاري');
+  assert.equal(catalog.values[8].goals.length, 49);
+  for (const value of catalog.values) {
+    assert.ok(value.name.trim());
+    for (const goal of value.goals) {
+      assert.equal(typeof goal, 'string');
+      assert.ok(goal.trim());
+    }
+  }
+});
+
+test('vision page exposes the explicit non-destructive starter-goals action', () => {
+  assert.ok(appSource.includes('NoorApp.importStarterGoals()'));
+  assert.ok(appSource.includes("fetch('/data/ahmad-goals.json'"));
+  assert.ok(appSource.includes('S.mergeData(catalog)'));
+});

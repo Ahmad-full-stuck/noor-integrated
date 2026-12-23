@@ -91,7 +91,7 @@
     var barrier = store.addBarrierHost({ title: 'مواجهة التسويف' });
     store.addBarrierTask(barrier.id, {
       title: 'ابدأ بالمهمة التي تؤجلها',
-      category: 'انضباط',
+      category: 'تسويف',
       days: '0,1,2,3,4,5,6'
     });
 

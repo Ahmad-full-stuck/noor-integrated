@@ -1011,7 +1011,7 @@
   }
   function linkLibraryToProject(projectId, libId) {
     var p = find(db.projects, projectId), l = find(db.library, libId);
-    if (!p || !l) throw new Error('المشروع أو المصدر غير موجود');
+    if (!p || p.archived_at || !l || l.archived_at) throw new Error('المشروع أو المصدر غير موجود أو مؤرشف');
     p.library_ids = p.library_ids || [];
     if (p.library_ids.indexOf(l.id) < 0) p.library_ids.push(l.id);
     l.project_ids = l.project_ids || [];
@@ -1646,9 +1646,27 @@
   /* ===== المكتبة ===== */
   function getLibrary() { return clone(active(db.library)); }
   function archiveLibrary(id) { var l = find(db.library, id); if (!l) throw new Error('المصدر غير موجود'); l.archived_at = now(); save(); }
+  function normalizedLibraryProjectIds(value) {
+    if (value == null) return [];
+    if (!Array.isArray(value)) throw new Error('قائمة المشاريع المرتبطة بالمصدر غير صالحة');
+    var seen = Object.create(null);
+    return value.map(function (raw) {
+      var id = String(raw == null ? '' : raw).trim();
+      if (!id) throw new Error('معرّف مشروع مرتبط غير صالح');
+      var project = find(db.projects, id);
+      if (!project || project.archived_at) throw new Error('المشروع المرتبط بالمصدر غير موجود أو مؤرشف');
+      return String(project.id);
+    }).filter(function (id) {
+      if (seen[id]) return false;
+      seen[id] = true;
+      return true;
+    });
+  }
   function addLibrary(b) {
+    b = b || {};
     var title = String(b.title || '').trim();
     if (!title) throw new Error('العنوان مطلوب');
+    var projectIds = normalizedLibraryProjectIds(b.project_ids);
     var l = {
       id: uid(), title: title, kind: b.kind || 'كتاب', tags: String(b.tags || ''),
       notes: String(b.notes || ''), link: String(b.link || ''),
@@ -1656,7 +1674,7 @@
       summary: String(b.summary || ''), cover: String(b.cover || ''),
       file: String(b.file || ''), file_name: String(b.file_name || ''), video_url: String(b.video_url || ''),
       completed_at: null,
-      project_ids: (b.project_ids || []).map(String), created_at: now()
+      project_ids: projectIds, created_at: now()
     };
     db.library.push(l);
     (l.project_ids || []).forEach(function (pid) {
@@ -1666,14 +1684,16 @@
     save(); return clone(l);
   }
   function updateLibrary(id, b) {
+    b = b || {};
     var l = find(db.library, id);
     if (!l) throw new Error('العنصر غير موجود');
+    var nextProjectIds = b.project_ids === undefined ? null : normalizedLibraryProjectIds(b.project_ids);
     ['title','kind','tags','notes','link','author','summary','cover','file','file_name','video_url'].forEach(function (k) {
       if (b[k] !== undefined) l[k] = String(b[k] == null ? '' : b[k]);
     });
     if (b.rating !== undefined) l.rating = Math.min(5, Math.max(0, num(b.rating, 0)));
-    if (b.project_ids !== undefined) {
-      var next = (b.project_ids || []).map(String);
+    if (nextProjectIds !== null) {
+      var next = nextProjectIds;
       db.projects.forEach(function (p) {
         p.library_ids = p.library_ids || [];
         var has = p.library_ids.indexOf(l.id) >= 0, want = next.indexOf(String(p.id)) >= 0;

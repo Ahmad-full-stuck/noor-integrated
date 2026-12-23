@@ -1038,3 +1038,23 @@ test('archived generated daily occurrences stay hidden for that date and regener
   current = '2027-01-09T12:00:00';
   assert.equal(restStore.daily().tasks.filter(item => item.source === 'rest' && item.src_id === restDefinition.id).length, 1);
 });
+
+test('library project links reject archived or missing projects without partially editing the source', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع المكتبة النشط' });
+  const archivedProject = store.addProject({ name: 'مشروع المكتبة المؤرشف' });
+  store.archiveProject(archivedProject.id);
+
+  assert.throws(() => store.addLibrary({ title: 'مصدر برابط مفقود', project_ids: ['missing-project'] }), /المشروع المرتبط بالمصدر/);
+  assert.throws(() => store.addLibrary({ title: 'مصدر برابط مؤرشف', project_ids: [archivedProject.id] }), /المشروع المرتبط بالمصدر/);
+
+  const library = store.addLibrary({ title: 'مرجع صالح', project_ids: [project.id, project.id] });
+  assert.deepEqual(library.project_ids, [project.id]);
+  assert.ok(store.getProject(project.id).library.some(item => item.id === library.id));
+
+  assert.throws(() => store.updateLibrary(library.id, { title: 'عنوان لا يجب أن يحفظ', project_ids: ['missing-project'] }), /المشروع المرتبط بالمصدر/);
+  const unchanged = store.getLibrary().find(item => item.id === library.id);
+  assert.equal(unchanged.title, 'مرجع صالح');
+  assert.deepEqual(unchanged.project_ids, [project.id]);
+  assert.throws(() => store.linkLibraryToProject(archivedProject.id, library.id), /المشروع أو المصدر غير موجود أو مؤرشف/);
+});

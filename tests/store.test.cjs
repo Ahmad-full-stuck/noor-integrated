@@ -1758,3 +1758,51 @@ test('project task sources are normalized and malformed source edits are atomic'
   assert.equal(unchanged.sources.length, 1);
   assert.equal(unchanged.sources[0].title, 'مرجع أول');
 });
+
+test('archive and restore operations reject repeated or invalid state transitions without changing timestamps', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع حالة الأرشيف' });
+  store.archiveProject(project.id);
+  const archivedProject = store.dump().data.projects.find(item => item.id === project.id);
+  const originalStamp = archivedProject.archived_at;
+  assert.throws(() => store.archiveProject(project.id), /المشروع غير موجود أو مؤرشف/);
+  assert.equal(store.dump().data.projects.find(item => item.id === project.id).archived_at, originalStamp);
+
+  store.restoreArchived('مشروع', project.id);
+  assert.throws(() => store.restoreArchived('مشروع', project.id), /العنصر ليس مؤرشفاً/);
+
+  const experience = store.addExperience({ title: 'تجربة أرشيف', body: 'تفاصيل' });
+  store.archiveExperience(experience.id);
+  const experienceStamp = store.dump().data.experiences.find(item => item.id === experience.id).archived_at;
+  assert.throws(() => store.archiveExperience(experience.id), /مؤرشفة بالفعل/);
+  assert.equal(store.dump().data.experiences.find(item => item.id === experience.id).archived_at, experienceStamp);
+
+  const idea = store.addJournal({ type: 'فكرة', title: 'فكرة أرشيف', body: 'محتوى' });
+  store.archiveExperience(idea.id);
+  assert.throws(() => store.archiveExperience(idea.id), /مؤرشفة بالفعل/);
+
+  const capture = store.addCapture('التقاط لا يمكن تحويله بعد الأرشفة');
+  store.archiveCapture(capture.id);
+  assert.throws(() => store.convertCapture(capture.id, 'مهمة'), /غير موجود أو مؤرشف/);
+  assert.throws(() => store.archiveJournal('cap-' + capture.id), /غير موجود أو مؤرشف/);
+
+  const journal = store.addJournal({ type: 'يومية', body: 'يومية قابلة للأرشفة' });
+  store.archiveJournal(journal.id);
+  assert.throws(() => store.archiveJournal(journal.id), /غير موجودة أو مؤرشفة/);
+});
+
+test('library unlink repairs one-sided stale references and rejects missing or archived endpoints', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع لفك المرجع' });
+  const library = store.addLibrary({ title: 'مرجع لفك الربط', project_ids: [project.id] });
+  store.unlinkLibraryFromProject(project.id, library.id);
+  assert.equal(store.getProject(project.id).library.length, 0);
+  assert.equal(store.getLibrary().find(item => item.id === library.id).project_ids.length, 0);
+
+  assert.throws(() => store.unlinkLibraryFromProject(project.id, library.id), /غير مرتبط/);
+  assert.throws(() => store.unlinkLibraryFromProject('missing-project', library.id), /غير موجود أو مؤرشف/);
+
+  const archivedProject = store.addProject({ name: 'مشروع مؤرشف لفك الربط' });
+  store.archiveProject(archivedProject.id);
+  assert.throws(() => store.unlinkLibraryFromProject(archivedProject.id, library.id), /غير موجود أو مؤرشف/);
+});

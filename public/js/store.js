@@ -1316,7 +1316,7 @@
   }
   function archiveProject(id) {
     var p = find(db.projects, id);
-    if (!p) throw new Error('المشروع غير موجود');
+    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
     var at = now();
     p.archived_at = at;
     db.project_tasks.forEach(function (task) {
@@ -1374,8 +1374,14 @@
   }
   function unlinkLibraryFromProject(projectId, libId) {
     var p = find(db.projects, projectId), l = find(db.library, libId);
-    if (p) p.library_ids = (p.library_ids || []).filter(function (x) { return String(x) !== String(libId); });
-    if (l) l.project_ids = (l.project_ids || []).filter(function (x) { return String(x) !== String(projectId); });
+    if (!p || p.archived_at || !l || l.archived_at) {
+      throw new Error('المشروع أو المصدر غير موجود أو مؤرشف');
+    }
+    var projectHasLink = (p.library_ids || []).some(function (x) { return String(x) === String(libId); });
+    var libraryHasLink = (l.project_ids || []).some(function (x) { return String(x) === String(projectId); });
+    if (!projectHasLink && !libraryHasLink) throw new Error('المصدر غير مرتبط بهذا المشروع');
+    p.library_ids = (p.library_ids || []).filter(function (x) { return String(x) !== String(libId); });
+    l.project_ids = (l.project_ids || []).filter(function (x) { return String(x) !== String(projectId); });
     save();
   }
   function getProject(id) {
@@ -2052,12 +2058,20 @@
   }
   function archiveExperience(id) {
     var e = find(db.experiences, id);
-    if (e) { e.archived_at = now(); save(); return; }
+    if (e) {
+      if (e.archived_at) throw new Error('التجربة مؤرشفة بالفعل');
+      e.archived_at = now();
+      save();
+      return;
+    }
     var journalRecord = find(db.journal, id);
     if (journalRecord && (journalRecord.type === 'فكرة' || journalRecord.type === 'معرفة')) {
+      if (journalRecord.archived_at) throw new Error('التجربة مؤرشفة بالفعل');
       journalRecord.archived_at = now();
       save();
+      return;
     }
+    throw new Error('التجربة غير موجودة');
   }
 
   /* ===== يوم العطلة ===== */
@@ -2135,10 +2149,11 @@
     var key = String(id);
     if (key.indexOf('cap-') === 0) {
       var capture = find(db.captures, key.slice(4));
-      if (capture) capture.archived_at = now();
+      if (!capture || capture.archived_at) throw new Error('الالتقاط غير موجود أو مؤرشف');
+      capture.archived_at = now();
     } else {
       var entry = find(db.journal, key);
-      if (!entry) throw new Error('التدوينة غير موجودة');
+      if (!entry || entry.archived_at) throw new Error('التدوينة غير موجودة أو مؤرشفة');
       entry.archived_at = now();
       if (entry.type === 'يومية') syncJournalTaskForDate(entry.date, true);
     }
@@ -2263,7 +2278,7 @@
   }
   function convertCapture(id, destination) {
     var c = find(db.captures, id);
-    if (!c) throw new Error('الالتقاط غير موجود');
+    if (!c || c.archived_at) throw new Error('الالتقاط غير موجود أو مؤرشف');
     var first = String(c.text).split('\n')[0].trim().slice(0, 120) || 'ملاحظة سريعة';
     var entryId = uid(), createdAt = now(), today = todayStr(), record;
     if (destination === 'مهمة') {
@@ -2585,6 +2600,7 @@
     };
     var item = find(tables[type] || [], id);
     if (!item) throw new Error('العنصر المؤرشف غير موجود');
+    if (!item.archived_at) throw new Error('العنصر ليس مؤرشفاً');
     var restoredArchiveStamp = item.archived_at;
     if (type === 'مهمة مشروع') {
       var ownerProject = find(db.projects, item.project_id);

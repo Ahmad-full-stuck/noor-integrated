@@ -1449,3 +1449,52 @@ test('archiving a habit removes it from the same-day denominator but preserves e
   assert.equal(priorDay.done, beforeArchive.done);
   assert.equal(afterArchive.today.total, 1); // Only the daily journal task remains.
 });
+
+test('study subjects validate duration and source links atomically and ignore archived projects', async () => {
+  const store = await freshStore();
+  const library = store.addLibrary({ title: 'مرجع فيزياء' });
+  const archivedLibrary = store.addLibrary({ title: 'مرجع قديم' });
+  store.archiveLibrary(archivedLibrary.id);
+  const project = store.addProject({ name: 'خطة دراسة', type: 'دراسة' });
+
+  assert.throws(() => store.addStudySubject(project.id, {
+    name: 'مادة غير صالحة', duration: -1, library_ids: [library.id]
+  }), /مدة المشروع/);
+  assert.throws(() => store.addStudySubject(project.id, {
+    name: 'مادة بمصدر غير موجود', library_ids: ['missing-library']
+  }), /المصدر المرتبط بالمشروع/);
+  assert.throws(() => store.addStudySubject(project.id, {
+    name: 'مادة بمصدر مؤرشف', library_ids: [archivedLibrary.id]
+  }), /المصدر المرتبط بالمشروع/);
+
+  const subject = store.addStudySubject(project.id, {
+    name: 'الفيزياء', duration: 0, tasks: 'الدرس الأول', library_ids: [library.id, library.id]
+  });
+  const originalTask = subject.tasks[0];
+  assert.equal(subject.library_ids.length, 1);
+  assert.equal(subject.library_ids[0], library.id);
+
+  assert.throws(() => store.updateStudySubject(project.id, subject.id, {
+    name: 'اسم جزئي لا يحفظ', duration: 1.5
+  }), /مدة المشروع/);
+  assert.throws(() => store.updateStudySubject(project.id, subject.id, {
+    name: 'اسم جزئي لا يحفظ', library_ids: [archivedLibrary.id]
+  }), /المصدر المرتبط بالمشروع/);
+  const unchanged = store.getProject(project.id).study[0];
+  assert.equal(unchanged.name, 'الفيزياء');
+  assert.equal(unchanged.duration, 0);
+  assert.equal(unchanged.tasks[0].id, originalTask.id);
+
+  store.toggleStudyTask(project.id, subject.id, originalTask.id);
+  assert.equal(store.getProject(project.id).study[0].tasks[0].done, true);
+  const projectTask = store.addProjectTask(project.id, {
+    title: 'مهمة بخيار إلزام صريح', subtasks_required: true
+  });
+  assert.equal(projectTask.subtasks_required, true);
+  assert.throws(() => store.addProjectTask(project.id, {
+    title: 'خيار إلزام نصي', subtasks_required: 'false'
+  }), /خيار إلزام الخطوات الفرعية/);
+
+  store.archiveProject(project.id);
+  assert.throws(() => store.toggleStudyTask(project.id, subject.id, originalTask.id), /المشروع غير موجود أو مؤرشف/);
+});

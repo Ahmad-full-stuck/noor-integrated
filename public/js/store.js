@@ -1207,28 +1207,37 @@
       });
   }
   function addStudySubject(projectId, b) {
+    b = b || {};
     var p = find(db.projects, projectId);
-    if (!p) throw new Error('المشروع غير موجود');
+    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
     var name = String(b.name || '').trim();
     if (!name) throw new Error('اسم المادة مطلوب');
+    var duration = checkedProjectDuration(b.duration);
+    var libraryIds = normalizedProjectLibraryIds(b.library_ids);
+    var tasks = studyTasks(b.tasks, []);
     p.study = p.study || [];
-    var s = {
-      id: uid(), name: name, duration: num(b.duration, 0),
-      tasks: studyTasks(b.tasks, []),
-      library_ids: (b.library_ids || []).map(String)
+    var subject = {
+      id: uid(), name: name, duration: duration,
+      tasks: tasks, library_ids: libraryIds
     };
-    p.study.push(s); save(); return clone(s);
+    p.study.push(subject); save(); return clone(subject);
   }
   function updateStudySubject(projectId, subjectId, b) {
+    b = b || {};
     var p = find(db.projects, projectId);
-    if (!p) throw new Error('المشروع غير موجود');
-    var s = (p.study || []).find(function (x) { return String(x.id) === String(subjectId); });
-    if (!s) throw new Error('المادة غير موجودة');
-    if (b.name !== undefined) s.name = String(b.name || '').trim() || s.name;
-    if (b.duration !== undefined) s.duration = num(b.duration, 0);
-    if (b.tasks !== undefined) s.tasks = studyTasks(b.tasks, s.tasks);
-    if (b.library_ids !== undefined) s.library_ids = (b.library_ids || []).map(String);
-    save(); return clone(s);
+    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    var subject = (p.study || []).find(function (x) { return String(x.id) === String(subjectId); });
+    if (!subject) throw new Error('المادة غير موجودة');
+    var nextName = b.name === undefined ? subject.name : String(b.name || '').trim();
+    if (!nextName) throw new Error('اسم المادة مطلوب');
+    var nextDuration = checkedProjectDuration(b.duration === undefined ? subject.duration : b.duration);
+    var nextTasks = b.tasks === undefined ? subject.tasks : studyTasks(b.tasks, subject.tasks);
+    var nextLibraryIds = b.library_ids === undefined ? subject.library_ids : normalizedProjectLibraryIds(b.library_ids);
+    subject.name = nextName;
+    subject.duration = nextDuration;
+    subject.tasks = nextTasks;
+    subject.library_ids = nextLibraryIds;
+    save(); return clone(subject);
   }
   function deleteStudySubject(projectId, subjectId) {
     var p = find(db.projects, projectId);
@@ -1238,11 +1247,13 @@
   }
   function toggleStudyTask(projectId, subjectId, taskId) {
     var p = find(db.projects, projectId);
-    if (!p) return;
-    var s = (p.study || []).find(function (x) { return String(x.id) === String(subjectId); });
-    if (!s) return;
-    var t = (s.tasks || []).find(function (x) { return String(x.id) === String(taskId); });
-    if (t) { t.done = !t.done; save(); }
+    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    var subject = (p.study || []).find(function (x) { return String(x.id) === String(subjectId); });
+    if (!subject) throw new Error('المادة غير موجودة');
+    var task = (subject.tasks || []).find(function (x) { return String(x.id) === String(taskId); });
+    if (!task) throw new Error('مهمة المادة غير موجودة');
+    task.done = !task.done;
+    save(); return clone(task);
   }
   function addProjectTask(projectId, b) {
     b = b || {};
@@ -1255,6 +1266,9 @@
     var taskDays = normalizeDays(b.days);
     var taskMode = checkedChoice(b.mode, ['sequence', 'parallel'], 'طريقة ترتيب المهمة', 'sequence');
     var subtasksMode = checkedChoice(b.subtasks_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
+    if (b.subtasks_required !== undefined && typeof b.subtasks_required !== 'boolean') {
+      throw new Error('خيار إلزام الخطوات الفرعية غير صالح');
+    }
     var t = {
       id: uid(), project_id: String(projectId), title: title, desc: String(b.desc || ''),
       days: taskDays,

@@ -12,6 +12,8 @@
     fabOpen: false, captureOpen: false, journalFilter: '', journalSpace: '', experienceFilter: '', libSearch: '',
   };
 
+  var starterImporting = false;
+
   var PAGE = {
     today:    { title: 'اليوم', desc: 'مهامك اليومية، العادات، وما يجب تنفيذه الآن' },
     vision:   { title: 'الرؤية', desc: 'القيم والأهداف: ما تريد أن تكون عليه، ولماذا، وكيف تقيسه' },
@@ -442,11 +444,31 @@
   }
 
   /* ================= الرؤية ================= */
+  function importStarterGoals() {
+    if (starterImporting) return;
+    starterImporting = true;
+    fetch('/data/ahmad-goals.json', { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('تعذر تحميل قائمة القيم والأهداف');
+        return response.json();
+      })
+      .then(function (catalog) {
+        var result = S.mergeData(catalog);
+        if (state.page === 'vision') renderVision();
+        updateTop();
+        toast('أضيفت ' + result.values_added + ' قيم و' + result.goals_added + ' أهداف' +
+          (result.values_skipped || result.goals_skipped ? '، وتم تجاوز الموجود مسبقاً' : ''));
+      })
+      .catch(function (error) { toast(error.message || 'تعذر إضافة القائمة', 'bad'); })
+      .then(function () { starterImporting = false; });
+  }
+
   function renderVision() {
     var values = S.getValues(), goals = S.getGoals();
     var html = '<div class="page-head"><div><h2 class="page-title">القيم والأهداف</h2>' +
       '<p class="page-sub">القيم هي ما تريد أن تتصف به؛ الأهداف هي الطريق إليها.</p></div>' +
-      '<div><button class="btn btn-ghost" onclick="NoorApp.openValue()">+ قيمة</button> ' +
+      '<div><button class="btn btn-ghost" onclick="NoorApp.importStarterGoals()">إضافة قائمتي</button> ' +
+      '<button class="btn btn-ghost" onclick="NoorApp.openValue()">+ قيمة</button> ' +
       '<button class="btn" onclick="NoorApp.openGoal()">+ هدف</button></div></div>';
 
     html += '<div class="card"><div class="card-head"><span class="card-title">القيم</span><span class="count">' + values.length + '</span></div><div class="card-body">';
@@ -2752,7 +2774,7 @@
     toggleFab: toggleFab, toggleCapture: toggleCapture, saveCapture: saveCapture, saveCaptureAsTask: saveCaptureAsTask,
     openTask: openTask, saveTask: saveTask, toggleTask: toggleTask, repeatTask: repeatTask,
     toggleSubtask: toggleSubtask, toggleHabit: toggleHabit, archiveTask: archiveTask,
-    openValue: openValue, saveValue: saveValue, archiveValue: archiveValue,
+    openValue: openValue, saveValue: saveValue, archiveValue: archiveValue, importStarterGoals: importStarterGoals,
     openGoal: openGoal, saveGoal: saveGoal, archiveGoal: archiveGoal, mergeData: mergeData,
     openGoalEval: openGoalEval, saveGoalEval: saveGoalEval,
     openHabit: openHabit, saveHabit: saveHabit, archiveHabit: archiveHabit,

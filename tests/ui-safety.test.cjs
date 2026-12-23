@@ -147,7 +147,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   assert.ok(indexSource.includes('css/style.css?v=24'));
   assert.ok(indexSource.includes('css/auth.css?v=1'));
   assert.ok(indexSource.includes('js/security.js?v=1'));
-  assert.ok(indexSource.includes('js/lock.js?v=17'));
+  assert.ok(indexSource.includes('js/lock.js?v=18'));
   assert.ok(!indexSource.includes('css/polish.css'));
   assert.ok(lockSource.includes('js/store.js?v=27'));
   assert.ok(lockSource.includes('js/cloud-sync.js?v=3'));

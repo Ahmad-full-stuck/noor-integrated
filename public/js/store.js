@@ -31,9 +31,10 @@
   };
 
   function pad(n) { return String(n).padStart(2, '0'); }
+  function padYear(n) { return String(n).padStart(4, '0'); }
   function todayStr(d) {
     var x = d || new Date();
-    return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate());
+    return padYear(x.getFullYear()) + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate());
   }
   function parseDay(s) {
     var p = String(s || '').split('-').map(Number);
@@ -45,7 +46,7 @@
   }
   function addDays(s, n) {
     var d = new Date(parseDay(s) + n * 86400000);
-    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+    return padYear(d.getUTCFullYear()) + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
   }
   function dayDiff(a, b) { return Math.round((parseDay(b) - parseDay(a)) / 86400000); }
   function validDateString(value) {

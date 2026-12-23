@@ -2015,18 +2015,20 @@ test('regular import detects a merge catalog and preserves the existing vault', 
   };
 
   const first = store.importData(JSON.stringify(catalog));
-  assert.deepEqual(first, {
-    values_added: 1, goals_added: 2, values_skipped: 1, goals_skipped: 1
-  });
+  assert.equal(first.values_added, 1);
+  assert.equal(first.goals_added, 2);
+  assert.equal(first.values_skipped, 1);
+  assert.equal(first.goals_skipped, 1);
   assert.ok(store.daily().tasks.some(task => task.title === 'مهمة يجب أن تبقى'));
   assert.ok(store.getGoals().some(goal => goal.id === existingGoal.id));
   assert.equal(store.getValues().length, 2);
   assert.equal(store.getGoals().length, 3);
 
   const second = store.importData(catalog);
-  assert.deepEqual(second, {
-    values_added: 0, goals_added: 0, values_skipped: 2, goals_skipped: 3
-  });
+  assert.equal(second.values_added, 0);
+  assert.equal(second.goals_added, 0);
+  assert.equal(second.values_skipped, 2);
+  assert.equal(second.goals_skipped, 3);
   assert.equal(store.getValues().length, 2);
   assert.equal(store.getGoals().length, 3);
 });

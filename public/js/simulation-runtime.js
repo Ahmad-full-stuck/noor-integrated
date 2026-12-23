@@ -146,6 +146,8 @@
     var days = Number(request.days);
     if (!validDate(startDate)) throw new Error('تاريخ بداية المحاكاة غير صالح.');
     if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error('مدة المحاكاة يجب أن تكون بين يوم و90 يوماً.');
+    /* Backfill legacy records against the requested simulated day, not the real device date. */
+    simulationDate = startDate;
     if (request.snapshot) {
       var packed = JSON.stringify(request.snapshot);
       if (packed.length > 8 * 1024 * 1024) throw new Error('حجم نسخة البيانات كبير جداً لتشغيل المحاكاة بأمان.');
@@ -248,6 +250,13 @@
       return item.date >= startDate && item.date <= (rows.length ? rows[rows.length - 1].date : startDate);
     }).length;
     var historicalSnapshots = snapshots.length - periodSnapshots;
+    if (periodSnapshots !== days) {
+      issues.push({
+        date: startDate,
+        message: 'عدد اللقطات التاريخية داخل الفترة لا يطابق عدد أيام المحاكاة.'
+      });
+    }
+    var totalChecks = rows.length * 3 + 1;
 
     return {
       startDate: startDate,
@@ -263,10 +272,10 @@
         barrierDays: barrierDays,
         averageCompletion: averageCompletion,
         idempotentDays: idempotentDays,
-        checks: rows.length * 3,
+        checks: totalChecks,
         issues: issues,
         issueCount: issues.length,
-        healthPercent: issues.length ? Math.max(0, 100 - Math.round(issues.length / Math.max(1, rows.length * 3) * 100)) : 100,
+        healthPercent: issues.length ? Math.max(0, 100 - Math.round(issues.length / Math.max(1, totalChecks) * 100)) : 100,
         projects: store.getProjects().length,
         goals: store.getGoals().length,
         habits: store.getHabits().length,

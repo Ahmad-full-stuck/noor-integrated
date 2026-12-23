@@ -800,3 +800,54 @@ input[type="email"], input[type="password"], textarea, select {
   direction: ltr;
   text-align: right;
 }
+
+
+/* Noor finishing pass — preserve the original visual language and improve clarity. */
+.projects-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;color:var(--ink);font-size:var(--fs-md)}
+.projects-section-title span{color:var(--ink-3);font-size:var(--fs-xs);font-weight:600}
+.project-secondary-group{margin-top:14px}
+.project-secondary-group>summary{cursor:pointer;padding:13px 16px;color:var(--ink-2);font-weight:700;line-height:1.6;list-style-position:inside}
+.project-secondary-note{margin:0;padding:0 16px 12px;color:var(--ink-3);font-size:var(--fs-xs);line-height:1.65}
+.project-secondary-grid{padding:0 12px 12px}
+.projects-done-title{display:flex;align-items:center;gap:8px}
+.pcard-progress{display:grid;gap:6px;padding-top:2px}
+.pcard-progress-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink-3);font-size:var(--fs-xs)}
+.pcard-progress-head strong{color:var(--ink-2);font-variant-numeric:tabular-nums}
+.pcard-progress-track{height:5px;overflow:hidden;background:var(--surface-2);border:1px solid var(--border-light)}
+.pcard-progress-track>span{display:block;height:100%;background:var(--accent);transition:width .18s ease}
+.ptask{min-width:0;gap:10px;cursor:grab}
+.ptask.dragging{opacity:.5}
+.ptask.drop-target{background:var(--accent-soft);outline:1px dashed var(--accent);outline-offset:-2px}
+.ptask-number{min-width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border-light);background:var(--surface-2);color:var(--ink-3);font-size:var(--fs-xs);font-weight:700;flex-shrink:0}
+.ptask-main{display:flex;flex:1 1 0;min-width:0;flex-direction:column;gap:4px}
+.ptask-main .item-title{line-height:1.5}
+.ptask-meta,.ptask-description{color:var(--ink-3);font-size:var(--fs-xs);line-height:1.6;overflow-wrap:anywhere}
+.ptask-actions{flex-wrap:wrap;align-items:center}
+.ptask-order{display:inline-flex;gap:2px}
+.ptask-grip{align-self:center;color:var(--ink-4);cursor:grab;font-size:20px;line-height:1;user-select:none}
+.st-source-btn{width:100%;min-width:0;justify-content:flex-start;text-align:start;color:inherit;font:inherit;cursor:pointer}
+.st-source-btn:hover{border-color:var(--accent);background:var(--surface-2)}
+.st-source-btn .item-title{flex:1;min-width:0}
+.source-open-label{color:var(--accent-hover);font-size:var(--fs-xs);font-weight:700;white-space:nowrap}
+.lib-search-row{display:flex;align-items:center;gap:12px;margin:0 0 var(--grid-gap)}
+.lib-search-row .input{flex:1 1 320px;min-width:0}
+.lib-search-row .count{white-space:nowrap}
+.lib-card{width:100%;font:inherit;color:inherit;text-align:start}
+.lib-card[hidden]{display:none!important}
+.lib-card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lib-search-empty{margin-top:12px}
+.capture-box{max-width:calc(100vw - 28px);border-color:var(--border);background:var(--surface)}
+.capture-actions{flex-wrap:wrap}
+.capture-actions .btn{flex:1 1 130px}
+.fab-item{min-height:56px}
+.fab-item:focus-visible,.fab:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.fab-menu{max-height:min(70vh,560px);overscroll-behavior:contain;border-color:var(--border)}
+@media(max-width:640px){
+ .ptask{flex-wrap:wrap;align-items:flex-start}
+ .ptask-main{flex:1 1 calc(100% - 70px)}
+ .ptask-actions{flex:1 1 auto}
+ .ptask-grip{margin-inline-start:auto}
+ .lib-search-row{align-items:stretch;flex-wrap:wrap}
+ .lib-search-row .input{flex-basis:100%}
+ .project-secondary-grid{padding-inline:10px}
+}

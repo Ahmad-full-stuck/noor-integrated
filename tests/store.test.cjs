@@ -1420,3 +1420,32 @@ test('restore and import validate persisted settings with the same limits as the
   assert.ok(store.getSettings().plan_start);
   assert.ok(store.getSettings().cycle_start);
 });
+
+test('archiving a habit removes it from the same-day denominator but preserves earlier history', async () => {
+  let instant = new Date('2027-01-04T12:00:00.000Z').getTime();
+  class MovingDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+  }
+  const store = createStore(MovingDate);
+  await store.ready;
+  store.setSettings({ rest_day: 7 });
+  const habit = store.addHabit({ title: 'عادة تحفظ سجلها التاريخي' });
+  const occurrence = store.daily().habits.find(item => item.habit_id === habit.id);
+  assert.ok(occurrence);
+  store.toggleHabit(occurrence.id, true);
+  const beforeArchive = store.stats().today;
+  assert.equal(beforeArchive.total, 2); // The habit and the daily journal task.
+  assert.equal(beforeArchive.done, 1);
+
+  instant = new Date('2027-01-05T12:00:00.000Z').getTime();
+  store.archiveHabit(habit.id);
+  assert.throws(() => store.toggleHabit(occurrence.id, false), /العادة غير موجودة أو مؤرشفة/);
+  store.daily();
+  const afterArchive = store.stats();
+  const priorDay = afterArchive.week.find(item => item.date === '2027-01-04');
+  assert.ok(priorDay);
+  assert.equal(priorDay.total, beforeArchive.total);
+  assert.equal(priorDay.done, beforeArchive.done);
+  assert.equal(afterArchive.today.total, 1); // Only the daily journal task remains.
+});

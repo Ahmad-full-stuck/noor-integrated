@@ -997,6 +997,9 @@
   function toggleHabit(id, done) {
     var o = find(db.habit_occ, id);
     if (!o) throw new Error('العادة غير موجودة');
+    var habit = find(db.habits, o.habit_id);
+    if (!habit || habit.archived_at) throw new Error('العادة غير موجودة أو مؤرشفة');
+    if (typeof done !== 'boolean') throw new Error('حالة العادة غير صالحة');
     o.done = done ? 1 : 0; save(); return clone(o);
   }
   function archiveTask(id) {
@@ -2063,9 +2066,18 @@
   }
 
   /* ===== الإحصائيات ===== */
+  function habitOccurrenceCountsForDate(occurrence, date) {
+    if (!occurrence || occurrence.date !== date) return false;
+    var habit = find(db.habits, occurrence.habit_id);
+    if (!habit) return true; // Keep legacy orphaned history visible rather than silently deleting it.
+    if (!habit.archived_at) return true;
+    var archivedAt = new Date(habit.archived_at);
+    if (!Number.isFinite(archivedAt.getTime())) return false;
+    return date < todayStr(archivedAt);
+  }
   function calculateDayCompletion(date) {
     var tasks = db.tasks.filter(function (t) { return t.date === date && !t.archived_at; });
-    var habits = db.habit_occ.filter(function (o) { return o.date === date; });
+    var habits = db.habit_occ.filter(function (o) { return habitOccurrenceCountsForDate(o, date); });
     var total = tasks.length + habits.length;
     var done = tasks.filter(function (t) { return t.done; }).length + habits.filter(function (o) { return o.done; }).length;
     var sessions = db.sessions.filter(function (session) { return session.date === date; });

@@ -220,3 +220,23 @@ test('library search, capture inbox and quick navigation remain reachable', () =
   assert.ok(appSource.includes('NoorApp.openCaptureList()'));
   assert.ok(appSource.includes("if (state.fabOpen && wrap && !wrap.contains(event.target)) toggleFab()"));
 });
+
+
+test('day simulation lab is reachable, isolated, and keeps a readable mobile layout', () => {
+  const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const lockSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'lock.js'), 'utf8');
+  const runtimeSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'simulation-runtime.js'), 'utf8');
+  const simulationCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'simulation.css'), 'utf8');
+
+  assert.match(indexSource, /data-page="simulation"/);
+  assert.match(indexSource, /css\/simulation\.css\?v=1/);
+  assert.match(lockSource, /js\/app\.js\?v=24/);
+  assert.match(appSource, /simulation: renderSimulation/);
+  assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
+  assert.match(appSource, /source: 'noor-simulation-parent'/);
+  assert.match(runtimeSource, /global\.NOOR_CLOUD_MODE = true/);
+  assert.match(runtimeSource, /store\.restore\(request\.snapshot\)/);
+  assert.match(runtimeSource, /idempotent/);
+  assert.match(simulationCss, /@media\(max-width:640px\)/);
+  assert.match(simulationCss, /\.sim-day-grid/);
+});

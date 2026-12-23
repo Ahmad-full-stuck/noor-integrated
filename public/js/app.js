@@ -1092,6 +1092,14 @@
   }
 
   /* نافذة المشروع: تفاصيله وموارده ومهامه القابلة لإعادة الترتيب. */
+  function projectTaskMeta(task) {
+    var parts = [];
+    parts.push(task.completed_at ? 'منجزة' : (task.mode === 'parallel' ? 'يمكن تنفيذها بالتوازي' : 'بعد المهمة السابقة'));
+    if (task.days) parts.push('أيام الظهور: ' + daysLabel(task.days));
+    if (task.times > 1) parts.push('التكرار: ' + (task.done_count || 0) + ' / ' + task.times);
+    return parts.join(' · ');
+  }
+
   function openProjectTasks(pid) {
     var p = S.getProject(pid);
     if (!p) return;

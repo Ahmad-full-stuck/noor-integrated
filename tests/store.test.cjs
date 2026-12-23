@@ -1291,3 +1291,33 @@ test('archiving a daily journal entry reopens the journal task until an active e
   store.deleteJournal(second.id);
   assert.equal(store.daily().tasks.find(item => item.source === 'journal').done, false);
 });
+
+test('project duration, schedule flow and project-task modes are strictly validated and atomic', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.addProject({ name: 'مدة سالبة', duration: -1 }), /مدة المشروع/);
+  assert.throws(() => store.addProject({ name: 'مدة كسرية', duration: 1.5 }), /مدة المشروع/);
+  assert.throws(() => store.addProject({ name: 'ترتيب مجهول', flow: 'random' }), /طريقة ترتيب المشروع/);
+  assert.throws(() => store.addProject({ name: 'عادة بلا مدة', type: 'عادة', days: '0,1' }), /مدة مشروع العادة/);
+  assert.throws(() => store.addProject({ name: 'عادة بلا أيام', type: 'عادة', duration: 7 }), /حدد أيام ظهور العادة/);
+
+  const project = store.addProject({ name: 'مشروع صالح', duration: 0, flow: 'sequence' });
+  assert.throws(() => store.updateProject(project.id, { name: 'اسم يجب ألا يحفظ', duration: 1.25 }), /مدة المشروع/);
+  assert.throws(() => store.updateProject(project.id, { name: 'اسم يجب ألا يحفظ', flow: 'unknown' }), /طريقة ترتيب المشروع/);
+  assert.equal(store.getProject(project.id).name, 'مشروع صالح');
+
+  assert.throws(() => store.addProjectTask(project.id, { title: 'ترتيب غير معروف', mode: 'fast' }), /طريقة ترتيب المهمة/);
+  assert.throws(() => store.addProjectTask(project.id, { title: 'خطوات غير معروفة', subtasks_mode: 'fast' }), /طريقة ترتيب الخطوات الفرعية/);
+  const task = store.addProjectTask(project.id, { title: 'مهمة سليمة', days: '0,1,2,3,4,5,6' });
+  assert.throws(() => store.updateProjectTask(task.id, { title: 'اسم جزئي لا يحفظ', mode: 'fast' }), /طريقة ترتيب المهمة/);
+  const unchanged = store.getProject(project.id).tasks.find(item => item.id === task.id);
+  assert.equal(unchanged.title, 'مهمة سليمة');
+  assert.equal(unchanged.mode, 'sequence');
+});
+
+test('manual task subtask mode rejects unknown values without partial edits', async () => {
+  const store = await freshStore();
+  const task = store.addTask({ title: 'مهمة بخطوات' });
+  assert.throws(() => store.updateTask(task.id, { title: 'عنوان لا يحفظ', subs_mode: 'random' }), /طريقة ترتيب الخطوات الفرعية/);
+  assert.equal(store.dump().data.tasks.find(item => item.id === task.id).title, 'مهمة بخطوات');
+  assert.throws(() => store.addTask({ title: 'مهمة بنمط مجهول', subs_mode: 'random' }), /طريقة ترتيب الخطوات الفرعية/);
+});

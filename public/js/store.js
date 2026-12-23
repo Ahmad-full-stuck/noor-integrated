@@ -444,6 +444,18 @@
     }
     return count;
   }
+  function checkedProjectDuration(value) {
+    var duration = Number(value == null || value === '' ? 0 : value);
+    if (!Number.isInteger(duration) || duration < 0 || duration > 36525) {
+      throw new Error('مدة المشروع يجب أن تكون عدداً صحيحاً بين 0 و36525 يوماً');
+    }
+    return duration;
+  }
+  function checkedChoice(value, choices, label, fallback) {
+    var choice = value == null || value === '' ? fallback : String(value);
+    if (choices.indexOf(choice) < 0) throw new Error(label + ' غير صالح');
+    return choice;
+  }
   function projectTaskDone(ptId) {
     var pt = find(db.project_tasks, ptId);
     return pt ? Math.max(0, num(pt.repeat_done, num(pt.done_count, 0))) : 0;
@@ -1027,42 +1039,73 @@
     }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
   }
   function addProject(b) {
+    b = b || {};
     var name = String(b.name || '').trim();
     if (!name) throw new Error('اسم المشروع مطلوب');
     if (b.goal_id) {
       var linkedGoal = find(db.goals, b.goal_id);
       if (!linkedGoal || linkedGoal.archived_at) throw new Error('الهدف المرتبط بالمشروع غير موجود أو مؤرشف');
     }
-    var projectStart = String(b.start_date || todayStr()).slice(0, 10);
+    var projectStart = String(b.start_date || todayStr());
     if (!validDateString(projectStart)) throw new Error('تاريخ بداية المشروع غير صالح');
+    var projectType = String(b.type || 'عام').trim();
+    if (!projectType) throw new Error('نوع المشروع مطلوب');
+    var projectDuration = checkedProjectDuration(b.duration);
+    var projectDays = normalizeDays(b.days);
+    if (projectType === 'عادة' && projectDuration < 1) throw new Error('مدة مشروع العادة يجب أن تكون يوماً واحداً على الأقل');
+    if (projectType === 'عادة' && !projectDays) throw new Error('حدد أيام ظهور العادة');
+    var projectFlow = checkedChoice(b.flow, ['sequence', 'parallel'], 'طريقة ترتيب المشروع', 'sequence');
+    var projectLibraryIds = normalizedLibraryProjectIds(b.library_ids);
     var p = {
-      id: uid(), name: name, type: b.type || 'عام', goal_id: b.goal_id ? String(b.goal_id) : null,
+      id: uid(), name: name, type: projectType, goal_id: b.goal_id ? String(b.goal_id) : null,
       notes: String(b.notes || ''), color: b.color || '#B85C38',
       link: String(b.link || ''), summary: String(b.summary || ''), subjects: String(b.subjects || ''),
       author: String(b.author || ''), rating: Math.min(5, Math.max(0, num(b.rating, 0))),
       cover: String(b.cover || ''), file: String(b.file || ''), file_name: String(b.file_name || ''),
       video_url: String(b.video_url || ''), completed_at: null,
       study: [],
-      duration: num(b.duration, 0), days: String(b.days || ''), start_date: projectStart, flow: b.flow || 'sequence',
-      library_ids: (b.library_ids || []).map(String),
+      duration: projectDuration, days: projectDays, start_date: projectStart, flow: projectFlow,
+      library_ids: projectLibraryIds,
       active: 1, sort: nextSort(db.projects), focused: !!b.focused, created_at: now(), archived_at: null
     };
-    db.projects.push(p); save(); return clone(p);
+    db.projects.push(p);
+    projectLibrarySync(p.id, [], p.library_ids);
+    save(); return clone(p);
   }
   function updateProject(id, b) {
+    b = b || {};
     var p = find(db.projects, id);
-    if (!p) throw new Error('المشروع غير موجود');
+    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    var nextName = b.name === undefined ? p.name : String(b.name || '').trim();
+    if (!nextName) throw new Error('اسم المشروع مطلوب');
+    var nextType = b.type === undefined ? (p.type || 'عام') : String(b.type || '').trim();
+    if (!nextType) throw new Error('نوع المشروع مطلوب');
+    var nextStart = b.start_date === undefined ? String(p.start_date || todayStr()) : String(b.start_date || '');
+    if (!validDateString(nextStart)) throw new Error('تاريخ بداية المشروع غير صالح');
+    var nextDuration = checkedProjectDuration(b.duration === undefined ? p.duration : b.duration);
+    var nextDays = normalizeDays(b.days === undefined ? p.days : b.days);
+    var nextFlow = checkedChoice(b.flow === undefined ? p.flow : b.flow, ['sequence', 'parallel'], 'طريقة ترتيب المشروع', 'sequence');
     if (b.goal_id) {
       var linkedGoal = find(db.goals, b.goal_id);
       if (!linkedGoal || linkedGoal.archived_at) throw new Error('الهدف المرتبط بالمشروع غير موجود أو مؤرشف');
     }
-    if (b.start_date !== undefined && !validDateString(b.start_date)) {
-      throw new Error('تاريخ بداية المشروع غير صالح');
-    }
-    ['name','type','notes','color','active','goal_id','link','summary','subjects','flow','author','rating','cover','file','file_name','video_url','completed_at','focused','start_date','days'].forEach(function (k) {
+    if (nextType === 'عادة' && nextDuration < 1) throw new Error('مدة مشروع العادة يجب أن تكون يوماً واحداً على الأقل');
+    if (nextType === 'عادة' && !nextDays) throw new Error('حدد أيام ظهور العادة');
+    var nextLibraryIds = b.library_ids === undefined ? null : normalizedLibraryProjectIds(b.library_ids);
+
+    p.name = nextName;
+    p.type = nextType;
+    p.start_date = nextStart;
+    p.duration = nextDuration;
+    p.days = nextDays;
+    p.flow = nextFlow;
+    ['notes','color','active','goal_id','link','summary','subjects','author','rating','cover','file','file_name','video_url','completed_at','focused'].forEach(function (k) {
       if (b[k] !== undefined) p[k] = (k === 'goal_id' && b[k]) ? String(b[k]) : b[k];
     });
-    if (b.duration !== undefined) p.duration = num(b.duration, 0);
+    if (nextLibraryIds !== null) {
+      projectLibrarySync(p.id, p.library_ids || [], nextLibraryIds);
+      p.library_ids = nextLibraryIds;
+    }
     save(); return clone(p);
   }
   function archiveProject(id) {
@@ -1084,6 +1127,19 @@
       }
     });
     save();
+  }
+  function projectLibrarySync(projectId, oldIds, nextIds) {
+    (oldIds || []).forEach(function (libId) {
+      if ((nextIds || []).some(function (id) { return String(id) === String(libId); })) return;
+      var oldLibrary = find(db.library, libId);
+      if (oldLibrary) oldLibrary.project_ids = (oldLibrary.project_ids || []).filter(function (id) { return String(id) !== String(projectId); });
+    });
+    (nextIds || []).forEach(function (libId) {
+      var library = find(db.library, libId);
+      if (!library) throw new Error('المصدر المرتبط بالمشروع غير موجود');
+      library.project_ids = library.project_ids || [];
+      if (!library.project_ids.some(function (id) { return String(id) === String(projectId); })) library.project_ids.push(String(projectId));
+    });
   }
   function linkLibraryToProject(projectId, libId) {
     var p = find(db.projects, projectId), l = find(db.library, libId);
@@ -1165,14 +1221,16 @@
     var repeatCount = checkedRepeatCount(b.repeat_required !== undefined
       ? b.repeat_required : (b.times !== undefined ? b.times : 1));
     var taskDays = normalizeDays(b.days);
+    var taskMode = checkedChoice(b.mode, ['sequence', 'parallel'], 'طريقة ترتيب المهمة', 'sequence');
+    var subtasksMode = checkedChoice(b.subtasks_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
     var t = {
       id: uid(), project_id: String(projectId), title: title, desc: String(b.desc || ''),
       days: taskDays,
       times: repeatCount,
       repeat_required: repeatCount,
-      repeat_done: 0, done_count: 0, mode: b.mode || 'sequence',
+      repeat_done: 0, done_count: 0, mode: taskMode,
       subtasks: normalizeSubs(b.subtasks, []),
-      subtasks_mode: b.subtasks_mode || 'sequence',
+      subtasks_mode: subtasksMode,
       subtasks_required: b.subtasks_required !== false,
       sources: Array.isArray(b.sources) ? clone(b.sources) : [],
       completed_at: null, hours: Math.max(0, num(b.hours, 0)),
@@ -1186,11 +1244,24 @@
     b = b || {};
     var t = find(db.project_tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    var parent = find(db.projects, t.project_id);
+    if (t.archived_at || !parent || parent.archived_at) throw new Error('المهمة أو المشروع غير نشط');
     var nextRepeatCount = b.times !== undefined || b.repeat_required !== undefined
       ? checkedRepeatCount(b.repeat_required !== undefined ? b.repeat_required : b.times)
       : null;
     var nextDays = b.days === undefined ? null : normalizeDays(b.days);
-    ['title','desc','mode','completed_at','subtasks_mode','subtasks_required'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
+    var nextMode = b.mode === undefined ? null : checkedChoice(b.mode, ['sequence', 'parallel'], 'طريقة ترتيب المهمة', 'sequence');
+    var nextSubtasksMode = b.subtasks_mode === undefined ? null
+      : checkedChoice(b.subtasks_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
+    var nextTitle = b.title === undefined ? null : String(b.title || '').trim();
+    if (nextTitle !== null && !nextTitle) throw new Error('عنوان المهمة مطلوب');
+    if (b.subtasks_required !== undefined && typeof b.subtasks_required !== 'boolean') {
+      throw new Error('خيار إلزام الخطوات الفرعية غير صالح');
+    }
+    if (nextTitle !== null) t.title = nextTitle;
+    ['desc','completed_at','subtasks_required'].forEach(function (k) { if (b[k] !== undefined) t[k] = b[k]; });
+    if (nextMode !== null) t.mode = nextMode;
+    if (nextSubtasksMode !== null) t.subtasks_mode = nextSubtasksMode;
     if (nextDays !== null) t.days = nextDays;
     if (nextRepeatCount !== null) {
       t.times = nextRepeatCount;

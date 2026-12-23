@@ -1175,7 +1175,8 @@ test('restoring an archived unfinished project task reopens a project that becam
   store.archiveProjectTask(second.id);
   assert.ok(store.getProject(project.id).completed_at);
 
-  store.restoreArchived('مهمة مشروع', second.id);
+  const restored = store.restoreArchived('مهمة مشروع', second.id);
   assert.equal(store.getProject(project.id).completed_at, null);
-  assert.equal(store.getProject(project.id).tasks.find(item => item.id === second.id).archived_at, null);
+  assert.equal(restored.archived_at, null);
+  assert.ok(store.daily().tasks.some(item => item.source === 'project' && item.src_id === second.id));
 });

@@ -148,7 +148,7 @@
 </div>
         <div class="fab-wrap" id="fabWrap">
           <div class="fab-menu" id="fabMenu"></div>
-          <button class="fab" id="fabMain" onclick="NoorApp.toggleFab()" title="إضافة سريعة" aria-expanded="false">
+          <button class="fab" id="fabMain" onclick="NoorApp.toggleFab()" title="إضافة سريعة" aria-expanded="false" aria-controls="fabMenu" aria-haspopup="menu">
             <span class="fab-plus">+</span><span class="fab-label">إضافة سريعة</span>
           </button>
           <button class="sidebar-toggle" onclick="NoorApp.toggleSidebar()" title="إظهار/إخفاء القائمة الجانبية"><span class="hamburger"></span> القائمة</button>
@@ -171,8 +171,9 @@
   </div>
   <textarea class="input" id="captureText" rows="3" placeholder="اكتب فكرة، مهمة، أو ملاحظة…"></textarea>
   <div class="capture-actions">
-    <button class="btn btn-sm" onclick="NoorApp.saveCapture()">حفظ في التدوين</button>
+    <button class="btn btn-sm" onclick="NoorApp.saveCapture()">حفظ في الصندوق</button>
     <button class="btn btn-sm btn-ghost" onclick="NoorApp.saveCaptureAsTask()">حفظ كمهمة</button>
+    <button class="btn btn-xs btn-ghost" type="button" onclick="NoorApp.openCaptureList()">فتح صندوق الالتقاطات (<span id="captureCount">0</span>)</button>
   </div>
 </div>
 

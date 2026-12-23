@@ -74,7 +74,7 @@
     document.body.classList.add('noor-unlocked', 'noor-local');
     if (lock) lock.hidden = true;
     await loadScript('js/store.js?v=27');
-    await loadScript('js/app.js?v=35');
+    await loadScript('js/app.js?v=36');
     global.NOOR_APP_READY = true;
     state.booted = true;
     return true;
@@ -93,7 +93,7 @@
     if (!loadedSnapshot && !(global.NoorStore.hasData && global.NoorStore.hasData())) {
       throw new Error('لم أتمكن من استعادة بيانات الخزنة. لم أفتح مساحة فارغة حتى لا تختلط ببياناتك.');
     }
-    await loadScript('js/app.js?v=35');
+    await loadScript('js/app.js?v=36');
     global.NOOR_APP_READY = true;
     state.booted = true;
     if (lock) { lock.classList.add('noor-lock--out'); lock.hidden = true; }

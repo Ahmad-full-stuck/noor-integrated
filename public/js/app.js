@@ -1185,62 +1185,70 @@
     $('#content').innerHTML = html;
   }
 
-  /* نافذة المشروع: الرأس + المصادر والمواد + قائمة المهام بمربع صح لكل مهمة */
+  /* وصف حالة المهمة: الترتيب، أيام الظهور، ونمط التنفيذ. */
+  function projectTaskMeta(task) {
+    var parts = [];
+    parts.push(task.completed_at ? 'منجزة' : (task.mode === 'parallel' ? 'يمكن تنفيذها بالتوازي' : 'بعد المهمة السابقة'));
+    if (task.days) parts.push('أيام الظهور: ' + daysLabel(task.days));
+    if (task.times > 1) parts.push('التكرار: ' + task.done_count + ' / ' + task.times);
+    return parts.join(' · ');
+  }
+
+  /* نافذة المشروع: تفاصيله وموارده ومهامه القابلة لإعادة الترتيب. */
   function openProjectTasks(pid) {
-    var p = S.getProjects().find(function (x) { return String(x.id) === String(pid); });
+    var p = S.getProject(pid);
     if (!p) return;
     var pt = projectTypeInfo(p.type);
-    var doneTasks = (p.tasks || []).filter(function (t) { return !!t.completed_at; }).length;
+    var tasks = p.tasks || [];
+    var doneTasks = tasks.filter(function (task) { return !!task.completed_at; }).length;
     var linked = p.library || [];
-    openModal(p.name, `
-      <div style="display:flex;gap:12px;align-items:start;margin-bottom:16px;flex-wrap:wrap">
-        <span class="item-ic" style="--box-color:${safeColor(p.color)}">${esc(pt.icon)}</span>
-        <div style="flex:1;min-width:200px">
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
-            <span class="chip chip-xs">${esc(pt.icon)} ${esc(pt.title)}</span>
-            ${p.completed_at ? '<span class="chip chip-xs" style="background:var(--green);color:var(--white)">✓ مُنجز</span>' : ''}
-            ${p.goal_title ? `<span class="chip chip-xs chip-auto">🎯 ${esc(p.goal_title)}</span>` : ''}
-            <span class="count">${(p.tasks || []).length} مهمة · ${doneTasks} منجزة${p.duration ? ' · ' + p.duration + ' يوم' : ''}</span>
-          </div>
-          ${p.notes ? `<p style="margin:6px 0 0;font-size:var(--fs-sm);color:var(--text-muted)">${nl2br(p.notes)}</p>` : ''}
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          ${p.completed_at
-            ? `<button class="btn btn-xs" onclick="NoorApp.toggleProjectComplete(${jsString(p.id)})">↺ إلغاء الإنجاز</button>`
-            : `<button class="btn btn-xs btn-success" onclick="NoorApp.toggleProjectComplete(${jsString(p.id)})">✓ إنجاز</button>`}
-          <button class="btn btn-xs" onclick="NoorApp.openProject(${jsString(p.id)})">✎ تعديل</button>
-          <button class="btn btn-xs btn-ghost" onclick="NoorApp.archiveProject(${jsString(p.id)})">أرشفة</button>
-        </div>
-      </div>
-      ${p.summary ? `<div class="lib-detail-summary-box" style="margin-bottom:12px">${nl2br(p.summary)}</div>` : ''}
-      ${safeHttpUrl(p.link) ? `<p style="margin:0 0 10px"><a class="btn btn-xs btn-ghost" href="${safeHttpUrl(p.link)}" target="_blank" rel="noopener noreferrer">🔗 فتح رابط المشروع</a></p>` : ''}
-      ${linked.length ? `<div class="st-sec">📎 مصادر مرتبطة</div><div class="st-list" style="margin-bottom:12px">${linked.map(function (l) {
-        return `<div class="st-row st-proj"><span class="item-title" style="font-size:var(--fs-base)">${esc(l.title)}</span><span class="item-meta">${esc(l.kind)}</span></div>`;
-      }).join('')}</div>` : ''}
-      ${p.type === 'دراسة' && (p.study || []).length ? `<div class="st-sec">📚 مواد الدراسة</div><div class="st-list" style="margin-bottom:12px">${p.study.map(function (s) {
-        return `<div class="st-row st-proj"><span class="item-title" style="font-size:var(--fs-base)">${esc(s.name)}</span><span class="item-meta">${(s.tasks || []).length} مهمة${s.duration ? ' · ' + s.duration + ' يوم' : ''}</span></div>`;
-      }).join('')}</div>` : ''}
-      <p class="count" style="display:block;margin:10px 0">اضغط المربع بجانب المهمة لوضع علامة الصح — وعند إكمال كل المهام يُنجز المشروع تلقائياً.</p>
-      <div class="pt-list">
-        ${(p.tasks || []).length ? p.tasks.map(function (t, idx) {
-          return `
-          <div class="settings-item project">
-            <button class="pt-check${t.completed_at ? ' done' : ''}" onclick="NoorApp.toggleProjectTask(${jsString(t.id)},${jsString(p.id)})" title="${t.completed_at ? 'إلغاء علامة الإنجاز' : 'وضع علامة صح — منجزة'}" aria-label="${t.completed_at ? 'إلغاء إنجاز المهمة' : 'إنجاز المهمة'}">${t.completed_at ? '✓' : ''}</button>
-            <span class="item-type">${String(idx + 1)}</span>
-            <span class="item-title">${esc(t.title)}</span>
-            <span class="item-meta">${t.completed_at ? 'منجزة' : 'بالتسلسل'}${t.times > 1 ? ' · تكرار ' + t.done_count + ' / ' + t.times : ''}${t.desc ? ' · ' + esc(t.desc) : ''}</span>
-            ${t.subtasks && t.subtasks.length ? '<div class="pt-subtask-preview">' + renderSubtaskPreview(t.subtasks,0) + '</div>' : ''}
-            <div class="item-actions">
-              <button class="icon-btn" onclick="NoorApp.openProjectTask(${jsString(p.id)},${jsString(t.id)})" title="تعديل">✎</button>
-              <button class="icon-btn danger" onclick="NoorApp.archiveProjectTaskFromModal(${jsString(t.id)},${jsString(p.id)})" title="أرشفة">✕</button>
-            </div>
-          </div>`;
-        }).join('') : '<div class="empty-box"><strong>لا مهام داخلية بعد</strong><p>أضف أول مهمة — ستظهر في أول يوم مسموح تلقائياً.</p></div>'}
-      </div>
-      <div class="modal-actions">
-        <button class="btn" onclick="NoorApp.openProjectTask(${jsString(p.id)})">+ مهمة جديدة</button>
-        <button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button>
-      </div>`);
+    var autoCompleted = !!p.auto_completed;
+    var taskRows = tasks.map(function (t, idx) {
+      return '<div class="settings-item project ptask" data-pid="' + esc(p.id) + '" data-id="' + esc(t.id) + '" draggable="true">' +
+        '<button class="pt-check' + (t.completed_at ? ' done' : '') + '" onclick="NoorApp.toggleProjectTask(' + jsString(t.id) + ',' + jsString(p.id) + ')" title="' + (t.completed_at ? 'إلغاء علامة الإنجاز' : 'وضع علامة صح — منجزة') + '" aria-label="' + (t.completed_at ? 'إلغاء إنجاز المهمة' : 'إنجاز المهمة') + '" draggable="false">' + (t.completed_at ? '✓' : '') + '</button>' +
+        '<span class="ptask-number" aria-label="المهمة رقم ' + (idx + 1) + '">' + (idx + 1) + '</span>' +
+        '<div class="ptask-main"><strong class="item-title">' + esc(t.title) + '</strong>' +
+        '<div class="ptask-meta">' + esc(projectTaskMeta(t)) + '</div>' +
+        (t.desc ? '<div class="ptask-description">' + nl2br(t.desc) + '</div>' : '') +
+        (t.subtasks && t.subtasks.length ? '<div class="pt-subtask-preview">' + renderSubtaskPreview(t.subtasks, 0) + '</div>' : '') +
+        '</div><div class="item-actions ptask-actions"><div class="ptask-order">' +
+        (idx > 0 ? '<button type="button" class="icon-btn" onclick="NoorApp.moveProjectTask(' + jsString(p.id) + ',' + jsString(t.id) + ',-1)" title="رفع المهمة" aria-label="رفع المهمة">↑</button>' : '') +
+        (idx < tasks.length - 1 ? '<button type="button" class="icon-btn" onclick="NoorApp.moveProjectTask(' + jsString(p.id) + ',' + jsString(t.id) + ',1)" title="خفض المهمة" aria-label="خفض المهمة">↓</button>' : '') +
+        '</div><button class="icon-btn" onclick="NoorApp.openProjectTask(' + jsString(p.id) + ',' + jsString(t.id) + ')" title="تعديل" aria-label="تعديل المهمة" draggable="false">✎</button>' +
+        '<button class="icon-btn danger" onclick="NoorApp.archiveProjectTaskFromModal(' + jsString(t.id) + ',' + jsString(p.id) + ')" title="أرشفة" aria-label="أرشفة المهمة" draggable="false">✕</button></div>' +
+        '<span class="ptask-grip" aria-hidden="true" title="اسحب لإعادة الترتيب">⠿</span></div>';
+    }).join('');
+
+    openModal(p.name,
+      '<div class="project-detail-head">' +
+        '<span class="item-ic" style="--box-color:' + safeColor(p.color) + '">' + esc(pt.icon) + '</span>' +
+        '<div class="project-detail-main"><div class="project-detail-badges">' +
+          '<span class="chip chip-xs">' + esc(pt.icon) + ' ' + esc(pt.title) + '</span>' +
+          (p.completed_at ? '<span class="chip chip-xs chip-done">' + (autoCompleted ? '✓ انتهت مدة العادة' : '✓ مُنجز') + '</span>' : '') +
+          (p.goal_title ? '<span class="chip chip-xs chip-auto">🎯 ' + esc(p.goal_title) + '</span>' : '') +
+          '</div><div class="project-detail-count">' + tasks.length + ' مهمة · ' + doneTasks + ' منجزة' + (p.duration ? ' · ' + p.duration + ' يوم' : '') + '</div>' +
+          (p.notes ? '<p class="project-detail-notes">' + nl2br(p.notes) + '</p>' : '') +
+        '</div><div class="project-detail-actions">' +
+          (autoCompleted ? '' : (p.completed_at
+            ? '<button class="btn btn-xs" onclick="NoorApp.toggleProjectComplete(' + jsString(p.id) + ')">↺ إلغاء الإنجاز</button>'
+            : '<button class="btn btn-xs btn-success" onclick="NoorApp.toggleProjectComplete(' + jsString(p.id) + ')">✓ إنجاز</button>')) +
+          '<button class="btn btn-xs" onclick="NoorApp.openProject(' + jsString(p.id) + ')">✎ تعديل</button>' +
+          '<button class="btn btn-xs btn-ghost" onclick="NoorApp.archiveProject(' + jsString(p.id) + ')">أرشفة</button>' +
+        '</div></div>' +
+      (p.summary ? '<div class="lib-detail-summary-box project-detail-summary">' + nl2br(p.summary) + '</div>' : '') +
+      (safeHttpUrl(p.link) ? '<p class="project-detail-link"><a class="btn btn-xs btn-ghost" href="' + safeHttpUrl(p.link) + '" target="_blank" rel="noopener noreferrer">🔗 فتح رابط المشروع</a></p>' : '') +
+      (linked.length ? '<div class="st-sec">📎 مصادر مرتبطة</div><div class="st-list project-resource-list">' + linked.map(function (resource) {
+        return '<button type="button" class="st-row st-proj st-source-btn" onclick="NoorApp.openLibReader(' + jsString(resource.id) + ')" aria-label="فتح المصدر ' + esc(resource.title) + '"><span class="item-title">' + esc(resource.title) + '</span><span class="item-meta">' + esc(resource.kind) + '</span><span class="source-open-label">فتح ↗</span></button>';
+      }).join('') + '</div>' : '') +
+      (p.type === 'دراسة' && (p.study || []).length ? '<div class="st-sec">📚 مواد الدراسة</div><div class="st-list project-resource-list">' + p.study.map(function (subject) {
+        return '<div class="st-row st-proj"><span class="item-title">' + esc(subject.name) + '</span><span class="item-meta">' + (subject.tasks || []).length + ' مهمة' + (subject.duration ? ' · ' + subject.duration + ' يوم' : '') + '</span></div>';
+      }).join('') + '</div>' : '') +
+      '<div class="project-task-heading"><strong>مهام المشروع</strong><span>' + doneTasks + ' / ' + tasks.length + ' منجزة</span></div>' +
+      '<p class="count project-task-hint">تُولّد المهام اليومية وفق أيام الظهور والترتيب ونمط التنفيذ. يمكنك سحبها أو استخدام الأسهم لإعادة ترتيبها.</p>' +
+      '<div class="pt-list">' + (taskRows || '<div class="empty-box"><strong>لا مهام داخلية بعد</strong><p>أضف أول مهمة — ستظهر في أول يوم مسموح تلقائياً.</p></div>') + '</div>' +
+      '<div class="modal-actions"><button class="btn" onclick="NoorApp.openProjectTask(' + jsString(p.id) + ')">+ مهمة جديدة</button>' +
+      '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button></div>');
+    bindProjectDnD(pid);
   }
 
   /* وضع علامة الصح على مهمة المشروع — تحدّث النافذة والمشروع، وتُنجز المشروع تلقائياً عند اكتمال كل مهامه */

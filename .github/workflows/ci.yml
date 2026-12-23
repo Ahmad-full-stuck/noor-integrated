@@ -32,3 +32,9 @@ jobs:
           node --check public/js/simulation-runtime.js
       - name: Run store regression tests
         run: npm test
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Run real-browser section and responsive smoke tests
+        run: node scripts/browser-smoke.cjs

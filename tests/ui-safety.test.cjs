@@ -151,11 +151,11 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   assert.ok(indexSource.includes('css/style.css?v=25'));
   assert.ok(indexSource.includes('css/auth.css?v=1'));
   assert.ok(indexSource.includes('js/security.js?v=1'));
-  assert.ok(indexSource.includes('js/lock.js?v=18'));
+  assert.ok(indexSource.includes('js/lock.js?v=19'));
   assert.ok(!indexSource.includes('css/polish.css'));
-  assert.ok(lockSource.includes('js/store.js?v=28'));
+  assert.ok(lockSource.includes('js/store.js?v=29'));
   assert.ok(lockSource.includes('js/cloud-sync.js?v=3'));
-  assert.ok(lockSource.includes('js/app.js?v=38'));
+  assert.ok(lockSource.includes('js/app.js?v=39'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
@@ -253,7 +253,7 @@ test('journal filters have compact square controls and statistics remain inside 
   const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const styleSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
 
-  assert.ok(indexSource.includes('css/style.css?v=24'));
+  assert.ok(indexSource.includes('css/style.css?v=25'));
   assert.ok(appSource.includes('<div class="filter-bar">'));
   assert.ok(appSource.includes('NoorApp.filterJournalSpace'));
   assert.ok(appSource.includes('NoorApp.filterJournal'));

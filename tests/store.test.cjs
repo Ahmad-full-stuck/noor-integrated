@@ -1163,3 +1163,19 @@ test('settings accept valid form strings and normalize their stored types', asyn
   assert.equal(settings.parallel_projects, 1);
   assert.equal(settings.cycle_start, '2027-01-03');
 });
+
+test('restoring an archived unfinished project task reopens a project that became complete', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع استعادة المهمة' });
+  const first = store.addProjectTask(project.id, { title: 'مهمة مكتملة', days: '0,1,2,3,4,5,6' });
+  const second = store.addProjectTask(project.id, { title: 'مهمة غير مكتملة', days: '0,1,2,3,4,5,6' });
+  store.toggleProjectTask(first.id);
+  assert.equal(store.getProject(project.id).completed_at, null);
+
+  store.archiveProjectTask(second.id);
+  assert.ok(store.getProject(project.id).completed_at);
+
+  store.restoreArchived('مهمة مشروع', second.id);
+  assert.equal(store.getProject(project.id).completed_at, null);
+  assert.equal(store.getProject(project.id).tasks.find(item => item.id === second.id).archived_at, null);
+});

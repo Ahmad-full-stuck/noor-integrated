@@ -2125,7 +2125,9 @@
           delete task.archived_with_project;
         }
       });
+      syncProjectCompletion(id);
     }
+    if (type === 'مهمة مشروع') syncProjectCompletion(item.project_id);
     save();
     return clone(item);
   }

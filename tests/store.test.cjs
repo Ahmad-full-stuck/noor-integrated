@@ -1841,3 +1841,49 @@ test('legacy no-rest sentinel 99 migrates to canonical value 7 when importing ba
   assert.throws(() => store.restore(invalid), /rest_day/);
   assert.equal(store.getSettings().rest_day, 7);
 });
+
+test('Arabic date formatting preserves literal early years and weekday without 1900 remapping', async () => {
+  const store = await freshStore();
+  assert.equal(store.fmtDateAr('0000-01-01'), 'السبت 1 يناير 0000');
+  assert.equal(store.fmtDateAr('0099-01-01').slice(-4), '0099');
+  assert.equal(store.fmtDateAr('2027-02-30'), '');
+});
+
+test('monthly and yearly comparisons use valid calendar boundaries, including leap February and year zero', async () => {
+  function clockAt(iso) {
+    const timestamp = new Date(iso).getTime();
+    return class FixedDate extends Date {
+      constructor(...args) { super(...(args.length ? args : [timestamp])); }
+      static now() { return timestamp; }
+    };
+  }
+
+  const leapYear = createStore(clockAt('2028-02-15T12:00:00.000Z'));
+  await leapYear.ready;
+  const leap = leapYear.comparison();
+  assert.equal(leap.month.current.from, '2028-02-01');
+  assert.equal(leap.month.current.to, '2028-02-29');
+  assert.equal(leap.month.previous.from, '2028-01-01');
+  assert.equal(leap.month.previous.to, '2028-01-31');
+  assert.equal(leap.year.previous.from, '2027-01-01');
+  assert.equal(leap.year.previous.to, '2027-12-31');
+
+  const yearZero = createStore(clockAt('0000-02-15T12:00:00.000Z'));
+  await yearZero.ready;
+  const zero = yearZero.comparison();
+  assert.equal(zero.month.current.to, '0000-02-29');
+  assert.equal(zero.month.previous.from, '0000-01-01');
+  assert.equal(zero.month.previous.to, '0000-01-31');
+  assert.equal(zero.year.previous.total, 0);
+  assert.equal(zero.year.previous.from, '');
+});
+
+test('custom report ranges reject impossible dates instead of parsing normalized dates', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.compareRanges(
+    '2027-02-30', '2027-03-01', '2027-03-01', '2027-03-02'
+  ), /تواريخ صحيحة/);
+  assert.throws(() => store.compareRanges(
+    '2027-03-02', '2027-03-01', '2027-03-01', '2027-03-02'
+  ), /البداية/);
+});

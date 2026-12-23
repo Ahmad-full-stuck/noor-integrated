@@ -82,10 +82,19 @@
   }
   function weekdayOf(s) { return new Date(parseDay(s)).getUTCDay(); }
   function weekStart(s) { return addDays(s, -((weekdayOf(s) + 6) % 7)); }
+  function monthEnd(s) {
+    if (!validDateString(String(s || ''))) throw new Error('تاريخ الشهر غير صالح');
+    var parts = String(s).split('-').map(Number);
+    var date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(parts[0], parts[1], 0);
+    return padYear(date.getUTCFullYear()) + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate());
+  }
   function fmtDateAr(s) {
-    if (!s) return '';
+    if (!validDateString(String(s || ''))) return '';
     var p = String(s).split('-').map(Number);
-    return WEEKDAYS[new Date(p[0], p[1] - 1, p[2]).getDay()] + ' ' + p[2] + ' ' + MONTHS[p[1] - 1] + ' ' + p[0];
+    var date = new Date(parseDay(s));
+    return WEEKDAYS[date.getUTCDay()] + ' ' + p[2] + ' ' + MONTHS[p[1] - 1] + ' ' + padYear(p[0]);
   }
   function num(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
   function uid() { return Date.now() + '-' + Math.random().toString(36).slice(2, 8); }
@@ -2457,7 +2466,17 @@
         entry.date === target && (entry.space || 'وعي ذاتي') === 'وعي ذاتي';
     });
   }
+  function emptyPeriodStats() {
+    return {
+      from: '', to: '', total: 0, done: 0, pct: 0,
+      minutes: 0, break_minutes: 0, sessions: 0, break_sessions: 0
+    };
+  }
   function periodStats(from, to) {
+    if (!validDateString(from) || !validDateString(to) || to < from) {
+      throw new Error('نطاق التقرير يحتوي تاريخاً غير صالح');
+    }
+    if (dayDiff(from, to) > 36525) throw new Error('نطاق التقرير يتجاوز 100 سنة');
     var total = 0, done = 0, focusSeconds = 0, breakSeconds = 0;
     var sessions = 0, breakSessions = 0;
     var date = from, guard = 0;
@@ -2482,7 +2501,7 @@
   }
   function compareRanges(fromA, toA, fromB, toB) {
     [fromA, toA, fromB, toB].forEach(function (d) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) throw new Error('حدد تواريخ صحيحة للفترتين');
+      if (!validDateString(String(d || ''))) throw new Error('حدد تواريخ صحيحة للفترتين');
     });
     if (fromA > toA || fromB > toB) throw new Error('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية');
     return {
@@ -2493,13 +2512,26 @@
   function comparison() {
     var t = todayStr();
     var ws = weekStart(t), prevWs = addDays(ws, -7);
-    var month = t.slice(0, 7), prevMonthDate = new Date(parseDay(month + '-01') - 86400000);
-    var pm = prevMonthDate.getUTCFullYear() + '-' + pad(prevMonthDate.getUTCMonth() + 1);
-    var year = t.slice(0, 4), py = String(Number(year) - 1);
+    var monthStart = t.slice(0, 7) + '-01';
+    var previousMonthLast = monthStart === '0000-01-01' ? null : addDays(monthStart, -1);
+    var previousMonthStart = previousMonthLast ? previousMonthLast.slice(0, 7) + '-01' : null;
+    var yearNumber = Number(t.slice(0, 4));
+    var year = padYear(yearNumber);
+    var previousYear = yearNumber > 0 ? padYear(yearNumber - 1) : null;
     return {
       week: { current: periodStats(ws, t), previous: periodStats(prevWs, addDays(ws, -1)) },
-      month: { current: periodStats(month + '-01', month + '-31'), previous: periodStats(pm + '-01', pm + '-31') },
-      year: { current: periodStats(year + '-01-01', year + '-12-31'), previous: periodStats(py + '-01-01', py + '-12-31') }
+      month: {
+        current: periodStats(monthStart, monthEnd(monthStart)),
+        previous: previousMonthStart
+          ? periodStats(previousMonthStart, previousMonthLast)
+          : emptyPeriodStats()
+      },
+      year: {
+        current: periodStats(year + '-01-01', year + '-12-31'),
+        previous: previousYear
+          ? periodStats(previousYear + '-01-01', previousYear + '-12-31')
+          : emptyPeriodStats()
+      }
     };
   }
   function goalStats() {

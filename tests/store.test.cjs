@@ -442,10 +442,15 @@ test('habit projects generate only on configured weekdays and stop after their d
   const linkedHabitTask = store.daily().tasks.find(item => item.source === 'project_habit' && item.project_id === habit.id);
   assert.equal(linkedHabitTask.challenge.id, challenge.id);
 
+  const habitGoal = store.addGoal({
+    title: 'هدف العادات',
+    start_date: store.todayStr(),
+    end_date: store.addDays(store.todayStr(), 30)
+  });
   const completedHabit = store.addProject({
     name: 'عادة انتهت مدتها',
     type: 'عادة',
-    goal_id: 'habit-goal',
+    goal_id: habitGoal.id,
     duration: 1,
     start_date: store.addDays(store.todayStr(), -2),
     days: '0,1,2,3,4,5,6'
@@ -453,7 +458,7 @@ test('habit projects generate only on configured weekdays and stop after their d
   const nextProject = store.addProject({
     name: 'المشروع التالي',
     type: 'عام',
-    goal_id: 'habit-goal'
+    goal_id: habitGoal.id
   });
   store.addProjectTask(nextProject.id, { title: 'مهمة المشروع التالي', days: '0,1,2,3,4,5,6' });
   const tasks = store.daily().tasks;

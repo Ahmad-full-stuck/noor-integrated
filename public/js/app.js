@@ -10,7 +10,7 @@
     page: 'today',
     timer: { mode: 'pomodoro', total: 0, left: 0, running: false, iv: null, endAt: 0, cycles: 0, projectId: null, taskId: null, subjectId: null, title: '' },
     fabOpen: false, captureOpen: false, journalFilter: '', journalSpace: '', experienceFilter: '', libSearch: '',
-    simulation: null, simulationTimer: null,
+    simulation: null, simulationTimer: null, simulationRunId: 0,
     simulationConfig: { days: 30, profile: 'balanced', source: null }
   };
 
@@ -1903,17 +1903,20 @@
     return cfg;
   }
   function setSimulationDays(days) {
+    if (state.simulation && state.simulation.loading) return;
     var allowed = [7, 14, 30, 90];
     if (allowed.indexOf(Number(days)) < 0) return;
     simulationConfig().days = Number(days);
     renderSimulation();
   }
   function setSimulationProfile(profile) {
+    if (state.simulation && state.simulation.loading) return;
     if (['pressure', 'balanced', 'disciplined'].indexOf(profile) < 0) return;
     simulationConfig().profile = profile;
     renderSimulation();
   }
   function setSimulationSource(source) {
+    if (state.simulation && state.simulation.loading) return;
     if (source !== 'demo' && source !== 'plan') return;
     if (source === 'plan' && !(S.hasData && S.hasData())) return toast('لا توجد بيانات كافية لمحاكاة خطتك بعد', 'bad');
     simulationConfig().source = source;
@@ -1926,7 +1929,9 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return toast('اختر تاريخ بداية صحيحاً', 'bad');
     if (cfg.source === 'plan' && startDate !== S.todayStr()) return toast('محاكاة خطتك تبدأ من حالة اليوم؛ استخدم السيناريو التجريبي لتجربة تاريخ آخر', 'bad');
     if (cfg.source === 'plan' && !(S.hasData && S.hasData())) return toast('لا توجد بيانات لمحاكاتها', 'bad');
+    if (state.simulation && state.simulation.loading) return;
     stopSimulationPlayback();
+    var runId = ++state.simulationRunId;
     state.simulation = {
       loading: true, error: '', rows: [], index: 0, playing: false, summary: null,
       config: { startDate: startDate, days: cfg.days, profile: cfg.profile, source: cfg.source }
@@ -1939,7 +1944,7 @@
       profile: cfg.profile,
       snapshot: snapshot
     }).then(function (result) {
-      if (!state.simulation) return;
+      if (!state.simulation || state.simulationRunId !== runId) return;
       state.simulation.loading = false;
       state.simulation.rows = result.days || [];
       state.simulation.summary = result.summary || null;
@@ -1947,7 +1952,7 @@
       state.simulation.index = 0;
       renderSimulation();
     }).catch(function (error) {
-      if (!state.simulation) return;
+      if (!state.simulation || state.simulationRunId !== runId) return;
       state.simulation.loading = false;
       state.simulation.error = error && error.message ? error.message : 'حدث خطأ غير متوقع أثناء المحاكاة.';
       renderSimulation();
@@ -1993,6 +1998,7 @@
   }
   function resetSimulation() {
     stopSimulationPlayback();
+    state.simulationRunId++;
     state.simulation = null;
     renderSimulation();
   }
@@ -2004,7 +2010,7 @@
     var summary = sim && sim.summary;
     var selected = rows.length ? rows[Math.max(0, Math.min(rows.length - 1, sim.index || 0))] : null;
     var daysButtons = [7, 14, 30, 90].map(function (days) {
-      return '<button class="sim-choice' + (cfg.days === days ? ' active' : '') + '" onclick="NoorApp.setSimulationDays(' + days + ')">' + days + ' يوم</button>';
+      return '<button class="sim-choice' + (cfg.days === days ? ' active' : '') + '" aria-pressed="' + String(cfg.days === days) + '" ' + (sim && sim.loading ? 'disabled' : '') + ' onclick="NoorApp.setSimulationDays(' + days + ')">' + days + ' يوم</button>';
     }).join('');
     var profiles = [
       { id: 'pressure', title: 'ضغط وتراكم', note: 'إنجاز 25٪ تقريباً', icon: '↘' },
@@ -2012,17 +2018,17 @@
       { id: 'disciplined', title: 'انضباط عالٍ', note: 'إنجاز 90٪ تقريباً', icon: '↗' }
     ];
     var profileButtons = profiles.map(function (item) {
-      return '<button class="sim-profile' + (cfg.profile === item.id ? ' active' : '') + '" onclick="NoorApp.setSimulationProfile(\'' + item.id + '\')"><span class="sim-profile-mark">' + item.icon + '</span><span><strong>' + item.title + '</strong><small>' + item.note + '</small></span></button>';
+      return '<button class="sim-profile' + (cfg.profile === item.id ? ' active' : '') + '" aria-pressed="' + String(cfg.profile === item.id) + '" ' + (sim && sim.loading ? 'disabled' : '') + ' onclick="NoorApp.setSimulationProfile(\'' + item.id + '\')"><span class="sim-profile-mark">' + item.icon + '</span><span><strong>' + item.title + '</strong><small>' + item.note + '</small></span></button>';
     }).join('');
-    var sourceButtons = '<button class="sim-source' + (cfg.source === 'plan' ? ' active' : '') + '" onclick="NoorApp.setSimulationSource(\'plan\')" ' + (!hasData ? 'disabled' : '') + '><strong>نسخة من خطتي</strong><small>انسخ بياناتك داخل مساحة مؤقتة معزولة</small></button>' +
-      '<button class="sim-source' + (cfg.source === 'demo' ? ' active' : '') + '" onclick="NoorApp.setSimulationSource(\'demo\')"><strong>سيناريو تجريبي</strong><small>نظام افتراضي غني بالأحداث والمهام</small></button>';
+    var sourceButtons = '<button class="sim-source' + (cfg.source === 'plan' ? ' active' : '') + '" aria-pressed="' + String(cfg.source === 'plan') + '" onclick="NoorApp.setSimulationSource(\'plan\')" ' + (!hasData || (sim && sim.loading) ? 'disabled' : '') + '><strong>نسخة من خطتي</strong><small>انسخ بياناتك داخل مساحة مؤقتة معزولة</small></button>' +
+      '<button class="sim-source' + (cfg.source === 'demo' ? ' active' : '') + '" aria-pressed="' + String(cfg.source === 'demo') + '" onclick="NoorApp.setSimulationSource(\'demo\')" ' + (sim && sim.loading ? 'disabled' : '') + '><strong>سيناريو تجريبي</strong><small>نظام افتراضي غني بالأحداث والمهام</small></button>';
     var sourceNote = cfg.source === 'plan'
       ? 'ستُستخدم نسخة مؤقتة من خطتك وإعداداتك ومشاريعك، دون تعديل الخزنة الأصلية.'
       : 'سيُنشأ سيناريو مستقل يتضمن مشروعاً متسلسلاً ومشروعاً متوازياً وعادات وراحة وتحديات.';
     var configuredStartDate = sim && sim.config ? sim.config.startDate : S.todayStr();
     if (cfg.source === 'plan') configuredStartDate = S.todayStr();
     var config = '<div class="sim-config-grid">' +
-      '<label class="sim-field"><span>بداية الرحلة</span><input class="input" id="simStartDate" type="date" ' + (cfg.source === 'plan' ? 'disabled ' : '') + 'value="' + esc(configuredStartDate) + '"></label>' +
+      '<label class="sim-field"><span>بداية الرحلة</span><input class="input" id="simStartDate" type="date" ' + (cfg.source === 'plan' || (sim && sim.loading) ? 'disabled ' : '') + 'value="' + esc(configuredStartDate) + '"></label>' +
       '<div class="sim-field"><span>مدى المحاكاة</span><div class="sim-choice-row">' + daysButtons + '</div></div>' +
       '</div><div class="sim-field"><span>أسلوب التنفيذ الافتراضي</span><div class="sim-profile-grid">' + profileButtons + '</div></div>' +
       '<div class="sim-field"><span>مصدر البيانات</span><div class="sim-source-grid">' + sourceButtons + '</div><p class="sim-source-note">' + sourceNote + '</p></div>' +

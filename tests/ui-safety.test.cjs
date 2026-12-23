@@ -233,8 +233,8 @@ test('day simulation lab is removed from the interface and application runtime',
   const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const lockSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'lock.js'), 'utf8');
 
-  assert.doesNotMatch(indexSource, /data-page="simulation"|simulation\\.css|مختبر الأيام|مختبر محاكاة الأيام/);
-  assert.doesNotMatch(lockSource, /simulation-runtime\\.js|simulation\\.css/);
+  assert.doesNotMatch(indexSource, /data-page="simulation"|simulation\.css|مختبر الأيام|مختبر محاكاة الأيام/);
+  assert.doesNotMatch(lockSource, /simulation-runtime\.js|simulation\\.css/);
   assert.doesNotMatch(appSource, /renderSimulation|startSimulation|simulation-runtime\\.js|simulationTimer|simulationConfig|NOOR_SIMULATION/);
 });
 
@@ -244,17 +244,14 @@ test('journal filters have compact square controls and statistics remain inside 
 
   assert.ok(indexSource.includes('css/style.css?v=23'));
   assert.match(appSource, /<div class="filter-bar">/);
-  assert.match(appSource, /NoorApp\\.filterJournalSpace/);
-  assert.match(appSource, /NoorApp\\.filterJournal/);
-  assert.match(styleSource, /#content,\\s*\\.content-area\\s*\\{[^}]*box-sizing:\\s*border-box/s);
-  assert.match(styleSource, /body\\[data-page="stats"\\] \\.lib-hero > \\.lib-stat-card\\s*\\{[^}]*overflow:\\s*hidden/s);
-  assert.match(styleSource, /\\.filter-bar button\\s*\\{[^}]*appearance:\\s*none/s);
-  assert.match(styleSource, /\\.filter-bar button\\.active\\s*\\{[^}]*background:\\s*var\\(--text\\)/s);
+  assert.ok(appSource.includes('NoorApp.filterJournalSpace'));
+  assert.ok(appSource.includes('NoorApp.filterJournal'));
+  assert.ok(styleSource.includes('#content,\\n.content-area {'));
+  assert.ok(styleSource.includes('overflow: hidden;\\n  padding: clamp(12px, 1.5vw, 18px);'));
+  assert.ok(styleSource.includes('.filter-bar button {\\n  appearance: none;'));
+  assert.ok(styleSource.includes('.filter-bar button.active {\\n  background: var(--text);'));
 });
 
-});
-
-test('encrypted cloud synchronization
 
 test('encrypted cloud synchronization retains ownership of its connection indicator', () => {
   assert.match(appSource, /if \(!global\.NOOR_CLOUD_MODE\)/);

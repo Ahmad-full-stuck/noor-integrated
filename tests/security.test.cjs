@@ -253,4 +253,20 @@ test('vault revision remains nonnegative and safe across metadata and activation
   assert.equal(h.security.getRevision(), 0, 'activation must fall back to the initial safe revision');
   h.security.setRevision('12');
   assert.equal(h.security.getRevision(), 12);
+
+  h.storage.setItem('noor_vault_meta_v1', JSON.stringify({
+    format: 'noor-vault-meta-v1', email: 'owner@example.test',
+    wrap_salt: prepared.wrap_salt, wrapped_key: prepared.wrapped_key, revision: -1
+  }));
+  assert.equal(h.security.getVaultMeta().revision, 0,
+    'corrupt vault metadata must normalize to the initial safe revision');
+
+  h.storage.setItem('noor_encrypted_cache_v1', JSON.stringify({
+    format: 'noor-local-cache-v1', email: 'owner@example.test',
+    revision: -1, pending: true, payload: { encrypted: true, v: 1, iv: 'AA', ciphertext: 'AA' }
+  }));
+  assert.equal(h.security.getEncryptedCacheInfo(), null,
+    'a cache with a negative revision must not enter conflict reconciliation');
+  assert.equal(await h.security.readEncryptedCache(), null,
+    'a cache with an invalid revision must not be decrypted or applied');
 });

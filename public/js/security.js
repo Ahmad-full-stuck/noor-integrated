@@ -284,8 +284,8 @@
     try {
       var record = JSON.parse(raw || 'null');
       if (!record || record.format !== 'noor-local-cache-v1' || record.email !== accountEmail) return null;
-      var cachedRevision = Number(record.revision);
-      if (!Number.isSafeInteger(cachedRevision) || cachedRevision < 0) return null;
+      var cachedRevision = normalizedRevision(record.revision);
+      if (cachedRevision === null) return null;
       return { revision: cachedRevision, pending: !!record.pending, saved_at: record.saved_at || null };
     } catch (_) { return null; }
   }
@@ -296,8 +296,8 @@
     try {
       var record = JSON.parse(raw);
       if (!record || record.format !== 'noor-local-cache-v1' || !record.payload || record.email !== accountEmail) return null;
-      var cachedRevision = Number(record.revision);
-      if (!Number.isSafeInteger(cachedRevision) || cachedRevision < 0) return null;
+      var cachedRevision = normalizedRevision(record.revision);
+      if (cachedRevision === null) return null;
       var snapshot = await decryptPayload(record.payload);
       revision = cachedRevision;
       return snapshot;
@@ -331,7 +331,9 @@
     var raw = actualGet(META_KEY);
     try {
       var item = JSON.parse(raw || 'null');
-      return item && item.format === 'noor-vault-meta-v1' ? item : null;
+      if (!item || item.format !== 'noor-vault-meta-v1') return null;
+      var normalized = normalizedRevision(item.revision);
+      return Object.assign({}, item, { revision: normalized === null ? 0 : normalized });
     } catch (_) { return null; }
   }
 

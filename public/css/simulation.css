@@ -1,0 +1,130 @@
+/* Noor — time laboratory. It follows the existing warm editorial system. */
+.sim-page-head{align-items:center}
+.sim-overline{display:block;color:var(--accent-hover);font-size:var(--fs-xs);font-weight:800;letter-spacing:.04em;margin-bottom:5px}
+.sim-seal{display:flex;align-items:center;gap:10px;padding:12px 16px;border:1px solid var(--border-light);border-radius:var(--radius-lg);background:rgba(251,250,246,.72);color:var(--ink-2);font-size:var(--fs-xs);line-height:1.5;flex-shrink:0}
+.sim-seal>span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--accent-hover);font-size:20px}
+.sim-config-card{padding:clamp(16px,3vw,26px);margin-bottom:20px}
+.sim-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.sim-section-head h3,.sim-selected-head h3,.sim-results-head h3{margin:0;color:var(--ink);font-size:var(--fs-lg)}
+.sim-section-head p,.sim-results-head p,.sim-selected-head p{margin:3px 0 0;color:var(--ink-3);font-size:var(--fs-xs)}
+.sim-live-label{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--border-light);border-radius:30px;color:var(--ink-3);font-size:var(--fs-xs);white-space:nowrap}
+.sim-live-label i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+.sim-config-grid{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(0,1.5fr);gap:18px;margin-bottom:18px}
+.sim-field{display:grid;gap:9px;margin-top:16px}
+.sim-field>span,.sim-field>label{font-size:var(--fs-sm);font-weight:750;color:var(--ink-2)}
+.sim-field .input{width:100%;min-height:46px}
+.sim-choice-row{display:flex;gap:8px;flex-wrap:wrap}
+.sim-choice,.sim-profile,.sim-source{border:1px solid var(--border-light);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+.sim-choice{min-width:66px;padding:9px 14px;border-radius:var(--radius-md);font-size:var(--fs-sm);font-weight:750}
+.sim-choice:hover,.sim-profile:hover,.sim-source:hover{border-color:var(--accent);transform:translateY(-1px)}
+.sim-choice.active,.sim-profile.active,.sim-source.active{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.sim-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sim-profile{display:flex;align-items:center;gap:10px;text-align:start;padding:12px;border-radius:var(--radius-md);min-width:0}
+.sim-profile-mark{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:50%;background:var(--surface-2);color:var(--accent-hover);font-size:18px;font-weight:800}
+.sim-profile strong,.sim-profile small,.sim-source strong,.sim-source small{display:block}
+.sim-profile strong,.sim-source strong{font-size:var(--fs-sm);font-weight:800}
+.sim-profile small,.sim-source small{margin-top:3px;color:var(--ink-3);font-size:var(--fs-xs);line-height:1.55}
+.sim-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sim-source{display:block;text-align:start;padding:14px;border-radius:var(--radius-md);min-width:0}
+.sim-source:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.sim-source-note{margin:2px 0 0;color:var(--ink-3);font-size:var(--fs-xs);line-height:1.7}
+.sim-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:18px;border-top:1px solid var(--border-light)}
+.sim-actions .btn{min-height:46px}
+.sim-loading{min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px}
+.sim-loading strong{margin-top:14px;font-size:var(--fs-md)}
+.sim-loading p,.sim-error p{margin:6px 0 0;color:var(--ink-3);font-size:var(--fs-sm)}
+.sim-loader-orbit{position:relative;width:66px;height:66px;border:1px solid var(--border-light);border-radius:50%;animation:sim-orbit 2.6s linear infinite}
+.sim-loader-orbit:before,.sim-loader-orbit:after{content:"";position:absolute;border:1px solid var(--accent-l2);border-radius:50%;inset:9px}
+.sim-loader-orbit:after{inset:19px;border-color:var(--accent-alt-border)}
+.sim-loader-orbit span{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--accent);top:0;left:50%;transform:translate(-50%,-50%)}
+.sim-loader-orbit span:nth-child(2){top:auto;bottom:6px;left:8px;background:var(--accent-alt)}
+.sim-loader-orbit span:nth-child(3){top:50%;left:auto;right:0;background:var(--green)}
+@keyframes sim-orbit{to{transform:rotate(360deg)}}
+.sim-error{padding:18px;border-inline-start:3px solid var(--red)}
+.sim-error strong{color:var(--red)}
+.sim-results{display:grid;gap:16px}
+.sim-results-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 2px}
+.sim-results-head h3{font-size:clamp(22px,3vw,30px)}
+.sim-score{min-width:116px;display:grid;justify-items:end}
+.sim-score strong{font-size:clamp(28px,4vw,42px);line-height:1;color:var(--accent-hover);font-variant-numeric:tabular-nums}
+.sim-score span{margin-top:5px;color:var(--ink-3);font-size:var(--fs-xs)}
+.sim-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sim-stat{display:grid;gap:4px;padding:15px;border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--border-light)}
+.sim-stat strong{font-size:clamp(23px,3vw,32px);line-height:1.2;font-variant-numeric:tabular-nums;color:var(--ink)}
+.sim-stat span{font-size:var(--fs-xs);color:var(--ink-3)}
+.sim-health{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--surface)}
+.sim-health.ok{border-color:var(--green-soft)}
+.sim-health.warn{border-color:var(--amber-soft)}
+.sim-health-mark{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--green-soft);color:var(--green);font-weight:900}
+.sim-health.warn .sim-health-mark{background:var(--amber-soft);color:var(--warn-text)}
+.sim-health>div{display:grid;gap:2px;flex:1;min-width:0}
+.sim-health strong{font-size:var(--fs-sm)}
+.sim-health small{font-size:var(--fs-xs);color:var(--ink-3);line-height:1.5}
+.sim-health>b{font-size:19px;color:var(--green);font-variant-numeric:tabular-nums}
+.sim-health.warn>b{color:var(--warn-text)}
+.sim-timeline-card{padding:clamp(14px,2.4vw,22px)}
+.sim-section-head>span{color:var(--ink-3);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.sim-timeline-progress{height:5px;background:var(--surface-2);border-radius:20px;overflow:hidden;margin:-5px 0 16px}
+.sim-timeline-progress i{display:block;height:100%;background:var(--accent);transition:width .2s ease}
+.sim-day-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
+.sim-day{display:grid;justify-items:center;gap:3px;min-width:0;padding:8px 3px 7px;border:1px solid var(--border-light);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink-3);cursor:pointer;transition:border-color .15s,background .15s}
+.sim-day:hover{border-color:var(--accent)}
+.sim-day.selected{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.sim-day.rest{background:var(--surface-2)}
+.sim-day-number{font-size:var(--fs-sm);font-weight:800;font-variant-numeric:tabular-nums}
+.sim-day-week{font-size:10px}
+.sim-day-meter{width:70%;height:3px;background:var(--border-light);border-radius:10px;overflow:hidden}
+.sim-day-meter i{display:block;height:100%;background:var(--green)}
+.sim-day small{font-size:10px;font-variant-numeric:tabular-nums}
+.sim-play-controls{display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:17px}
+.sim-play-controls .btn{min-height:40px;font-size:var(--fs-xs)}
+.sim-play-btn{min-width:140px;background:var(--accent-hover);color:#fff}
+.sim-play-btn:hover{background:var(--accent);color:#fff}
+.sim-selected-day{padding:clamp(15px,2.5vw,22px);border:1px solid var(--border-light);border-radius:var(--radius-lg);background:var(--surface)}
+.sim-selected-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.sim-selected-head h3{font-size:22px}
+.sim-day-badges{display:flex;gap:6px;flex-wrap:wrap}
+.sim-badge{padding:5px 9px;border-radius:20px;background:var(--surface-2);color:var(--ink-3);font-size:var(--fs-xs)}
+.sim-badge.rest{background:var(--accent-soft);color:var(--accent-hover)}
+.sim-badge.barrier{background:var(--accent-alt-soft);color:var(--accent-alt)}
+.sim-selected-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0}
+.sim-selected-stats>div{display:grid;gap:3px;padding:10px;background:var(--surface-2);border-radius:var(--radius-sm);min-width:0}
+.sim-selected-stats strong{font-size:18px;font-variant-numeric:tabular-nums}
+.sim-selected-stats span{font-size:var(--fs-xs);color:var(--ink-3)}
+.sim-task-list{display:grid;gap:7px}
+.sim-task-list h4{margin:0 0 4px;font-size:var(--fs-sm)}
+.sim-task-row{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--border-light);min-width:0}
+.sim-task-state{display:grid;place-items:center;width:23px;height:23px;flex:0 0 23px;border-radius:50%;font-weight:800}
+.sim-task-state.done{background:var(--green-soft);color:var(--green)}
+.sim-task-state.pending{background:var(--surface-2);color:var(--ink-3)}
+.sim-task-name{flex:1;min-width:0;font-size:var(--fs-sm);overflow-wrap:anywhere}
+.sim-task-tag{padding:2px 7px;border-radius:15px;background:var(--amber-soft);color:var(--warn-text);font-size:10px;white-space:nowrap}
+.sim-issues{padding:16px;border-inline-start:3px solid var(--amber)}
+.sim-issues h3{margin:0 0 8px}
+.sim-issues p{margin:5px 0;font-size:var(--fs-sm);color:var(--ink-2)}
+.sim-disclaimer{margin:0;text-align:center;color:var(--ink-3);font-size:var(--fs-xs);line-height:1.7}
+@media(max-width:900px){
+ .sim-day-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+@media(max-width:640px){
+ .sim-seal{display:none}
+ .sim-config-grid{grid-template-columns:1fr;gap:2px}
+ .sim-profile-grid,.sim-source-grid{grid-template-columns:1fr}
+ .sim-profile{padding:10px}
+ .sim-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sim-day-grid{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+ .sim-day{padding:7px 2px 6px}
+ .sim-results-head{align-items:flex-start}
+ .sim-score{min-width:92px}
+ .sim-health{align-items:flex-start}
+ .sim-health>b{font-size:16px}
+ .sim-selected-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sim-play-controls{display:grid;grid-template-columns:1fr 1fr}
+ .sim-play-controls .sim-play-btn{grid-column:1/-1;grid-row:1}
+ .sim-play-controls .btn{width:100%}
+}
+@media(max-width:380px){
+ .sim-day-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .sim-results-head{display:block}
+ .sim-score{justify-items:start;margin-top:12px}
+}

@@ -144,7 +144,7 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   );
   assert.ok(indexSource.includes('css/polish.css?v=6'));
   assert.ok(lockSource.includes('js/store.js?v=23'));
-  assert.ok(lockSource.includes('js/app.js?v=24'));
+  assert.ok(lockSource.includes('js/app.js?v=25'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
@@ -237,6 +237,7 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
   assert.match(runtimeSource, /global\.NOOR_CLOUD_MODE = true/);
   assert.match(runtimeSource, /store\.restore\(request\.snapshot\)/);
   assert.match(runtimeSource, /idempotent/);
+  assert.match(runtimeSource, /historicalSnapshots/);
   assert.match(simulationCss, /@media\(max-width:640px\)/);
   assert.match(simulationCss, /\.sim-day-grid/);
 });

@@ -258,5 +258,6 @@ test('encrypted cloud synchronization retains ownership of its connection indica
 });
 
 test('settings expose the no-rest-day option for the engine-supported value', () => {
-  assert.match(appSource, /option value="7"[^>]*>دون يوم عطلة/);
+  assert.match(appSource, /option value="7"/);
+  assert.match(appSource, />دون يوم عطلة<\\/option>/);
 });

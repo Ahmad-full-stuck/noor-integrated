@@ -335,7 +335,7 @@ test('barrier task belongs to the selected barrier host', async () => {
   const store = await freshStore();
   const today = store.todayStr();
   store.setSettings({
-    rest_day: 99,
+    rest_day: 7,
     barrier_cycle: 3,
     cycle_start: store.addDays(today, -2),
     barrier_limit: 5
@@ -384,7 +384,7 @@ test('task carryover freezes the previous day and keeps weekly and period histor
   await store.ready;
   const today = store.todayStr();
   const yesterday = store.addDays(today, -1);
-  store.setSettings({ rest_day: 99 });
+  store.setSettings({ rest_day: 7 });
   const overdue = store.addTask({ title: 'مهمة اليوم السابق', date: yesterday });
   store.addSession({ date: yesterday, mode: 'countdown', actual_seconds: 95, planned_seconds: 600 });
   store.addSession({ date: yesterday, mode: 'short', actual_seconds: 300, planned_seconds: 300 });
@@ -741,7 +741,7 @@ test('barrier selection skips hosts with no task allowed today and uses the next
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
   const otherDay = (weekday + 1) % 7;
   store.setSettings({
-    rest_day: 99,
+    rest_day: 7,
     barrier_cycle: 3,
     cycle_start: store.addDays(today, -2),
     barrier_limit: 5
@@ -764,7 +764,7 @@ test('barrier does not generate an empty challenge when no barrier task is allow
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
   const otherDay = (weekday + 1) % 7;
   store.setSettings({
-    rest_day: 99,
+    rest_day: 7,
     barrier_cycle: 3,
     cycle_start: store.addDays(today, -2),
     barrier_limit: 5

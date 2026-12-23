@@ -2150,14 +2150,20 @@
   function openCaptureList() {
     var caps = S.getCaptures();
     var dests = ['فكرة','مهمة','تجربة','مشروع','معلومة','مشاعر'];
-    openModal('الالتقاطات السريعة', caps.map(function (c) {
+    openModal('صندوق الالتقاطات', caps.map(function (c) {
       return '<div class="capture-item"><div class="list-row"><div class="main">' + nl2br(c.text) +
         '<div class="muted">' + esc(c.date) + '</div></div>' +
         (c.converted ? '<span class="chip chip-ok">تم تحويله إلى ' + esc(c.converted_to || 'عنصر') + '</span>' : '') + '</div>' +
         (c.converted ? '' : '<div class="meta-line">' + dests.map(function (d) {
           return '<button class="btn btn-sm btn-ghost" onclick="NoorApp.convertCapture(' + jsString(c.id) + ',' + jsString(d) + ')">إلى ' + esc(d) + '</button>';
-        }).join('') + '</div>') + '</div>';
-    }).join('') || '<div class="muted">لا توجد التقاطات بعد.</div>');
+        }).join('') + '</div>') + '</div>' +
+        '<div class="capture-item-actions"><button class="btn btn-xs btn-ghost" onclick="NoorApp.archiveCapture(' + jsString(c.id) + ')">أرشفة الالتقاط</button></div></div>';
+    }).join('') || '<div class="empty-box"><strong>الصندوق فارغ</strong><p>استخدم الالتقاط السريع لحفظ الأفكار قبل تصنيفها.</p></div>');
+  }
+  function archiveCapture(id) {
+    confirmBox('أرشفة الالتقاط', 'سيُنقل الالتقاط إلى الأرشيف ويمكن استعادته لاحقاً.', function () {
+      tryFn(function () { S.archiveCapture(id); openCaptureList(); renderArchive(); });
+    });
   }
   function convertCapture(id, destination) {
     tryFn(function () {
@@ -2233,8 +2239,9 @@
     var hasThumb = !!(l.cover || yt || (l.file && /\.pdf($|\?)/i.test(l.file)));
     var rating = l.rating > 0 ? `<div class="lib-stars">${libStarsHTML(l.rating)}</div>` : '';
     var summary = (done && l.summary) ? `<p class="lib-summary">${esc(l.summary.length > 120 ? l.summary.slice(0, 120) + '…' : l.summary)}</p>` : '';
+    var searchText = [l.title,l.kind,l.author,l.tags,l.notes,l.summary].join(' ').toLocaleLowerCase();
     return `
-    <div class="lib-card ${done ? 'lib-done' : ''}" onclick="${l._project && !hasOpen ? `NoorApp.openProjectTasks(${jsString(l.id)})` : `NoorApp.openLibReader(${jsString(l.id)})`}" title="اضغط لفتح ${esc(l.title)}">
+    <button type="button" class="lib-card ${done ? 'lib-done' : ''}" data-search="${esc(searchText)}" onclick="${l._project && !hasOpen ? `NoorApp.openProjectTasks(${jsString(l.id)})` : `NoorApp.openLibReader(${jsString(l.id)})`}" title="اضغط لفتح ${esc(l.title)}" aria-label="فتح ${esc(l.title)}">
       <div class="lib-card-cover">${libCoverHTML(l)}${isVid && hasOpen && hasThumb ? `<span class="vid-badge">▶</span>` : ''}</div>
       <div class="lib-card-body">
         <div class="lib-card-type">${info.ic} ${esc(l.kind || 'كتاب')}</div>
@@ -2247,11 +2254,21 @@
           ${done ? '<span class="lib-card-done">✓ مُنجز</span>' : ''}
         </div>
       </div>
-    </div>`;
+    </button>`;
   }
   function libFilter(k) {
     state.libSection = k || '';
     renderLibrary();
+  }
+  function searchLibrary(value) {
+    var query = String(value || '').trim().toLocaleLowerCase(), visible = 0;
+    $('.lib-card').forEach(function (card) {
+      var match = !query || String(card.dataset.search || '').indexOf(query) >= 0;
+      card.hidden = !match;
+      if (match) visible++;
+    });
+    var count = $('#libSearchCount'); if (count) count.textContent = visible + ' عنصر';
+    var empty = $('#libSearchEmpty'); if (empty) empty.classList.toggle('hidden', !query || visible > 0);
   }
   function renderLibrary() {
     var items = libItemsAll();
@@ -2292,7 +2309,7 @@
         </div>
       </div></div>`;
     } else {
-      body = `<div class="lib-grid">${shown.map(libCardHTML).join('')}</div>`;
+      body = `<div class="lib-grid" id="libGrid">${shown.map(libCardHTML).join('')}</div><div class="empty-box lib-search-empty hidden" id="libSearchEmpty"><strong>لم نعثر على مصدر مطابق</strong><p>جرّب كلمة أخرى أو امسح البحث.</p></div>`;
     }
     $('#content').innerHTML = `
       <div class="page-head">
@@ -2304,6 +2321,7 @@
           <button class="btn btn-primary" onclick="NoorApp.openLibrary()">+ إضافة</button>
         </div>
       </div>
+      <div class="lib-search-row"><label class="sr-only" for="libSearchInput">البحث في المكتبة</label><input id="libSearchInput" class="input" type="search" placeholder="ابحث عن كتاب أو فيديو أو مصدر..." oninput="NoorApp.searchLibrary(this.value)"><span id="libSearchCount" class="count">${shown.length} عنصر</span></div>
       ${heroCards}
       ${body}`;
   }
@@ -2616,6 +2634,8 @@
     state.captureOpen = !state.captureOpen;
     if (state.captureOpen && state.fabOpen) toggleFab();
     box.classList.toggle('hidden', !state.captureOpen);
+    var count = $('#captureCount');
+    if (count) count.textContent = S.getCaptures().length;
     if (state.captureOpen) $('#captureText').focus();
   }
   function saveCapture() {
@@ -2623,7 +2643,7 @@
     if (!text) return toast('لا يوجد نص', 'bad');
     tryFn(function () {
       S.addCapture(text);
-      $('#captureText').value = ''; toggleCapture(); toast('تم الحفظ في التدوين');
+      $('#captureText').value = ''; toggleCapture(); toast('تم الحفظ في صندوق الالتقاطات');
       if (state.page === 'journal') renderJournal();
     });
   }
@@ -2631,9 +2651,9 @@
     var text = $('#captureText').value.trim();
     if (!text) return toast('لا يوجد نص', 'bad');
     tryFn(function () {
-      var c = S.addCapture(text);
-      S.convertCapture(c.id, 'مهمة');
-      $('#captureText').value = ''; toggleCapture(); toast('تمت إضافة المهمة');
+      var title = text.split(/\r?\n/)[0].trim().slice(0, 120) || 'مهمة جديدة';
+      S.addTask({ title: title, desc: text });
+      $('#captureText').value = ''; toggleCapture(); toast('تمت إضافة المهمة مباشرة');
       if (state.page === 'today') renderToday();
       if (state.page === 'journal') renderJournal();
       updateTop();
@@ -2650,7 +2670,11 @@
     if (fabMenu) fabMenu.addEventListener('click', function () { if (state.fabOpen) toggleFab(); });
     $$('.nav-item').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.page); }); });
     $('#modalOverlay').addEventListener('click', function (e) { if (e.target === $('#modalOverlay')) closeModal(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); if (state.captureOpen) toggleCapture(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); if (state.captureOpen) toggleCapture(); if (state.fabOpen) toggleFab(); } });
+    document.addEventListener('click', function (event) {
+      var wrap = $('#fabWrap');
+      if (state.fabOpen && wrap && !wrap.contains(event.target)) toggleFab();
+    });
     /* مربع الحالة: أخضر = البيانات محفوظة في قاعدة البيانات */
     if (S.sync && S.sync.onChange) S.sync.onChange(function (ok) {
       var dot = $('#statusDot');
@@ -2697,9 +2721,9 @@
     timerSubjectChanged: timerSubjectChanged, openTimerResource: openTimerResource,
     openDesire: openDesire, saveDesire: saveDesire, archiveDesire: archiveDesire, compareCustomStats: compareCustomStats,
     openJournal: openJournal, saveJournal: saveJournal, filterJournal: filterJournal,
-    deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, convertCapture: convertCapture,
+    deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, archiveCapture: archiveCapture, convertCapture: convertCapture,
     filterJournalSpace: filterJournalSpace,
-    openLibrary: openLibrary, saveLibrary: saveLibrary, deleteLibrary: deleteLibrary,
+    openLibrary: openLibrary, saveLibrary: saveLibrary, deleteLibrary: deleteLibrary, searchLibrary: searchLibrary,
     openLibReader: openLibReader, toggleLibraryComplete: toggleLibraryComplete, libFilter: libFilter,
     openExperience: openExperience, saveExperience: saveExperience,
     filterExperiences: filterExperiences, archiveExperience: archiveExperience,

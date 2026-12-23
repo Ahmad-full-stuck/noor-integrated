@@ -2595,7 +2595,7 @@
         '<div class="field"><label>حد مهام كسر الحدود</label><input class="input" type="number" id="s-barrier" value="' + esc(s.barrier_limit) + '"></div>' +
       '</div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveSettings()">حفظ</button>' +
-      '<button class="btn btn-ghost" onclick="NoorApp.importData()">استيراد</button>' +
+      '<button class="btn btn-ghost" onclick="NoorApp.importData()">استيراد ملف</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.mergeData()">دمج دون استبدال</button>' +
       '<button class="btn btn-danger" onclick="NoorApp.resetAll()">🗑 إعادة ضبط</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button></div>' +
@@ -2629,12 +2629,39 @@
   }
   function importData() {
     var f = $('#s-file');
+    if (!f) return toast('تعذر فتح أداة الاستيراد', 'bad');
+    f.value = '';
     f.onchange = function () {
-      var file = f.files[0];
+      var file = f.files && f.files[0];
       if (!file) return;
       var r = new FileReader();
-      r.onload = function () { tryFn(function () { S.importData(r.result); closeModal(); go(state.page); toast('تم الاستيراد'); }); };
-      r.readAsText(file);
+      r.onload = function () {
+        var parsed;
+        try { parsed = JSON.parse(r.result); }
+        catch (_) { return toast('تعذرت قراءة الملف: صيغة JSON غير صالحة.', 'bad'); }
+        tryFn(function () {
+          if (parsed && parsed.format === 'noor-merge-v1') {
+            var merged = S.importData(parsed);
+            closeModal();
+            go(state.page);
+            toast('تم الدمج دون استبدال: ' + merged.values_added + ' قيم و' + merged.goals_added + ' أهداف جديدة' +
+              (merged.values_skipped || merged.goals_skipped ? ' — تم تجاوز العناصر الموجودة مسبقاً' : ''));
+            return;
+          }
+          confirmBox('استيراد نسخة احتياطية كاملة؟',
+            'هذا النوع من الملفات يستبدل بيانات الخزنة الحالية بالكامل. لن يتغير شيء قبل التأكيد. إذا كان الملف يحتوي قائمة قيم وأهداف فسيتم دمجها تلقائياً دون استبدال.',
+            function () {
+              tryFn(function () {
+                S.importData(parsed);
+                closeModal();
+                go(state.page);
+                toast('تم استيراد النسخة الاحتياطية');
+              });
+            });
+        });
+      };
+      r.onerror = function () { toast('تعذر قراءة الملف من الجهاز', 'bad'); };
+      r.readAsText(file, 'utf-8');
     };
     f.click();
   }

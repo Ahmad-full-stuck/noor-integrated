@@ -784,3 +784,38 @@ test('archiving a quick capture removes it from the inbox and preserves restore 
   store.restoreArchived('التقاط', capture.id);
   assert.ok(store.getCaptures().some(item => item.id === capture.id));
 });
+
+
+
+test('an unfinished rest-day item is carried forward instead of duplicated on the next rest day', async () => {
+  let current = '2027-01-02T12:00:00';
+  class ClockDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [current])); }
+    static now() { return new Date(current).getTime(); }
+  }
+
+  const store = createStore(ClockDate);
+  await store.ready;
+  store.setSettings({ rest_day: 6, cycle_start: '2027-01-02', barrier_cycle: 3 });
+  const definition = store.addRestTask({ title: 'ترتيب مساحة الراحة' });
+
+  const firstRest = store.daily();
+  assert.equal(firstRest.tasks.filter(t => t.source === 'rest' && t.src_id === definition.id).length, 1);
+
+  current = '2027-01-08T12:00:00';
+  store.daily();
+  current = '2027-01-09T12:00:00';
+  const nextRest = store.daily();
+  assert.equal(nextRest.tasks.filter(t => t.source === 'rest' && t.src_id === definition.id).length, 1);
+
+  current = '2027-01-10T12:00:00';
+  const nextWorkday = store.daily();
+  const visible = nextWorkday.tasks.filter(t => t.source === 'rest' && t.src_id === definition.id);
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].date, '2027-01-10');
+
+  const stored = JSON.parse(store.exportData()).tasks.filter(
+    t => t.source === 'rest' && t.src_id === definition.id && !t.archived_at
+  );
+  assert.equal(stored.length, 1);
+});

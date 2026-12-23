@@ -2051,7 +2051,7 @@
           (task.carried ? '<small class="sim-task-tag">مُرحّلة</small>' : '') + '</div>';
       }).join('') || '<p class="muted">لا توجد مهام ظاهرة في هذا اليوم.</p>';
       var activeSummary = '<div class="sim-stat-grid">' +
-        '<div class="sim-stat"><strong>' + summary.generated + '</strong><span>مهمة مولّدة</span></div>' +
+        '<div class="sim-stat"><strong>' + summary.generated + '</strong><span>عناصر مولّدة</span></div>' +
         '<div class="sim-stat"><strong>' + summary.carried + '</strong><span>عملية ترحيل</span></div>' +
         '<div class="sim-stat"><strong>' + summary.completed + '</strong><span>إنجازات مسجلة</span></div>' +
         '<div class="sim-stat"><strong>' + summary.restDays + '</strong><span>أيام راحة</span></div>' +
@@ -2073,7 +2073,7 @@
         '<div class="sim-selected-day"><div class="sim-selected-head"><div><span class="sim-overline">اليوم ' + (selected.index + 1) + '</span><h3>' + esc(selected.weekday) + '</h3><p>' + esc(S.fmtDateAr(selected.date)) + '</p></div>' +
         '<div class="sim-day-badges">' + (selected.isRest ? '<span class="sim-badge rest">يوم راحة</span>' : '') + (selected.isBarrier ? '<span class="sim-badge barrier">كسر الحدود</span>' : '') + '</div></div>' +
         '<div class="sim-selected-stats"><div><strong>' + selected.tasksDone + '/' + selected.tasksTotal + '</strong><span>مهام مكتملة</span></div>' +
-        '<div><strong>' + selected.generated + '</strong><span>مهام جديدة</span></div><div><strong>' + selected.carried + '</strong><span>مهام مُرحّلة</span></div>' +
+        '<div><strong>' + selected.generated + '</strong><span>عناصر جديدة</span></div><div><strong>' + selected.carried + '</strong><span>مهام مُرحّلة</span></div>' +
         '<div><strong>' + selected.backlog + '</strong><span>متأخرة بنهاية اليوم</span></div></div>' +
         '<div class="sim-task-list"><h4>ما ظهر في هذا اليوم</h4>' + tasks + '</div></div>' +
         (sim.issues && sim.issues.length ? '<div class="card sim-issues"><h3>ملاحظات الفحص</h3>' + sim.issues.map(function (issue) { return '<p><strong>' + esc(issue.date) + '</strong> — ' + esc(issue.message) + '</p>'; }).join('') + '</div>' : '') +

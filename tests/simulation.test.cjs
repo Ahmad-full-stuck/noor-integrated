@@ -176,3 +176,30 @@ test('the maximum 90-day journey keeps every daily snapshot and the year transit
   assert.equal(result.summary.idempotentDays, 90);
   assert.equal(result.summary.issueCount, 0);
 });
+
+
+
+test('90-day profiles stay distinct and carried rest tasks never duplicate', async () => {
+  const [pressure, balanced, disciplined] = await Promise.all([
+    runSimulation({ startDate: '2027-01-01', days: 90, profile: 'pressure' }),
+    runSimulation({ startDate: '2027-01-01', days: 90, profile: 'balanced' }),
+    runSimulation({ startDate: '2027-01-01', days: 90, profile: 'disciplined' })
+  ]);
+
+  for (const scenario of [pressure, balanced, disciplined]) {
+    assert.equal(scenario.result.summary.days, 90);
+    assert.equal(scenario.result.summary.idempotentDays, 90);
+    assert.equal(scenario.result.summary.snapshots, 90);
+    assert.equal(scenario.result.summary.issueCount, 0);
+    assert.equal(scenario.result.summary.healthPercent, 100);
+  }
+
+  assert.ok(pressure.result.summary.averageCompletion < balanced.result.summary.averageCompletion);
+  assert.ok(balanced.result.summary.averageCompletion < disciplined.result.summary.averageCompletion);
+  assert.ok(pressure.result.summary.averageCompletion >= 15);
+  assert.ok(pressure.result.summary.averageCompletion <= 35);
+  assert.ok(balanced.result.summary.averageCompletion >= 55);
+  assert.ok(balanced.result.summary.averageCompletion <= 75);
+  assert.ok(disciplined.result.summary.averageCompletion >= 80);
+  assert.ok(disciplined.result.summary.averageCompletion <= 98);
+});

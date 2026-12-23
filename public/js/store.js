@@ -541,9 +541,20 @@
     } else {
       active(db.rest_tasks).forEach(function (r) {
         var exists = db.tasks.some(function (t) {
-          return t.date === today && t.source === 'rest' && String(t.src_id) === String(r.id);
+          return t.date === today && !t.archived_at && t.source === 'rest' && String(t.src_id) === String(r.id);
         });
         if (exists) return;
+        /* Keep an unfinished occurrence instead of generating a duplicate on the next rest day. */
+        var pending = db.tasks.find(function (t) {
+          return t.source === 'rest' && String(t.src_id) === String(r.id) &&
+            !t.done && !t.archived_at && t.date < today;
+        });
+        if (pending) {
+          pending.date = today;
+          pending.carried = 1;
+          carried++;
+          return;
+        }
         db.tasks.push({
           id: uid(), date: today, title: r.title, desc: 'مهام يوم العطلة — بسيطة تحفظ الاستمرارية.',
           project_id: null, source: 'rest', src_id: r.id,

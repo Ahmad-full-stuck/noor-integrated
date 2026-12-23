@@ -160,6 +160,9 @@
     var rows = [];
     var issues = [];
     var previousDate = '';
+    /* Fractional credit keeps small daily lists close to the selected completion rate. */
+    var taskCompletionCredit = 0;
+    var habitCompletionCredit = 0;
 
     for (var index = 0; index < days; index++) {
       var date = store.addDays(startDate, index);
@@ -171,7 +174,9 @@
 
       var initialDay = store.daily();
       var pendingTasks = initialDay.tasks.filter(function (task) { return !task.done; });
-      var targetTasks = Math.floor(pendingTasks.length * rate);
+      var taskQuota = pendingTasks.length * rate + taskCompletionCredit;
+      var targetTasks = Math.min(pendingTasks.length, Math.floor(taskQuota + 1e-9));
+      taskCompletionCredit = taskQuota - targetTasks;
       var completed = 0;
       pendingTasks.slice(0, targetTasks).forEach(function (task) {
         try {
@@ -184,7 +189,9 @@
       });
 
       var pendingHabits = initialDay.habits.filter(function (habit) { return !habit.done; });
-      var targetHabits = Math.floor(pendingHabits.length * rate);
+      var habitQuota = pendingHabits.length * rate + habitCompletionCredit;
+      var targetHabits = Math.min(pendingHabits.length, Math.floor(habitQuota + 1e-9));
+      habitCompletionCredit = habitQuota - targetHabits;
       pendingHabits.slice(0, targetHabits).forEach(function (habit) {
         store.toggleHabit(habit.id, true);
       });

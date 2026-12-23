@@ -691,7 +691,7 @@ test('restoring a project does not undo an independently archived project task',
 
 test('reordering study tasks preserves completion on the matching task, not its old row index', async () => {
   const store = await freshStore();
-  const project = store.addProject({ name: 'مشروع الدراسة' });
+  const project = store.addProject({ name: 'مشروع الدراسة', type: 'دراسة' });
   const subject = store.addStudySubject(project.id, {
     name: 'الفيزياء',
     tasks: 'الرياضيات\nالفيزياء'

@@ -1825,3 +1825,19 @@ test('journal records accept only supported types, spaces and valid period range
   assert.equal(weekly.period_day, 7);
   assert.equal(weekly.period_end, '2027-01-07');
 });
+
+test('legacy no-rest sentinel 99 migrates to canonical value 7 when importing backups', async () => {
+  const store = await freshStore();
+  store.setSetting('rest_day', 7);
+  const legacyBackup = store.dump();
+  legacyBackup.data.settings.rest_day = 99;
+
+  store.restore(legacyBackup);
+  assert.equal(store.getSettings().rest_day, 7);
+  assert.equal(store.daily().is_rest, false);
+
+  const invalid = store.dump();
+  invalid.data.settings.rest_day = 98;
+  assert.throws(() => store.restore(invalid), /rest_day/);
+  assert.equal(store.getSettings().rest_day, 7);
+});

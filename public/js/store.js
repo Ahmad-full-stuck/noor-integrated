@@ -176,6 +176,8 @@
     /* Reuse the same bounds as the settings screen. Empty legacy dates are
        left for backfill; non-empty invalid dates and out-of-range values fail. */
     var settingsToValidate = Object.assign({}, data.settings);
+    /* Older builds used 99 to mean "no weekly rest day"; the current canonical value is 7. */
+    if (Number(settingsToValidate.rest_day) === 99) settingsToValidate.rest_day = 7;
     ['plan_start', 'cycle_start'].forEach(function (key) {
       if (settingsToValidate[key] === '' || settingsToValidate[key] == null) delete settingsToValidate[key];
     });
@@ -248,6 +250,7 @@
     var hadSavedPlanStart = !!(db.settings && db.settings.plan_start);
     Object.keys(f).forEach(function (k) { if (db[k] === undefined) db[k] = f[k]; });
     Object.keys(DEFAULTS).forEach(function (k) { if (db.settings[k] === undefined) db.settings[k] = DEFAULTS[k]; });
+    if (Number(db.settings.rest_day) === 99) db.settings.rest_day = 7;
     db.projects.forEach(function (p) {
       p.study = p.study || [];
       if (!p.start_date) p.start_date = String(p.created_at || todayStr()).slice(0, 10);

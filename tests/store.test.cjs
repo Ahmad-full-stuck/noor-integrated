@@ -1617,3 +1617,53 @@ test('local Node sync uses revision compare-and-swap and stops retrying after a 
   assert.equal(await store.sync.now(), false);
   assert.equal(posts, 2, 'stale local revisions must not be retried automatically');
 });
+
+test('local sync sends a follow-up snapshot when edits arrive during an in-flight save', async () => {
+  const posts = [];
+  const releases = [];
+  const fetch = (url, init = {}) => {
+    if (url === '/api/sync/info') {
+      return Promise.resolve({ ok: true, json: async () => ({ exists: false, revision: 0 }) });
+    }
+    if (url === '/api/sync' && init.method === 'POST') {
+      posts.push(JSON.parse(init.body));
+      return new Promise(resolve => {
+        releases.push(revision => resolve({
+          ok: true, status: 200,
+          json: async () => ({ ok: true, revision, saved_at: '2026-12-23T00:00:00.000Z' })
+        }));
+      });
+    }
+    throw new Error('Unexpected local sync request: ' + url);
+  };
+  const store = createStore(Date, null, {
+    location: { protocol: 'http:' },
+    fetch
+  });
+  await store.ready;
+
+  const first = store.addTask({ title: 'اللقطة الأولى' });
+  const firstWrite = store.sync.now();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].data.tasks.some(item => item.id === first.id), true);
+
+  const second = store.addTask({ title: 'تعديل أثناء الإرسال' });
+  const queuedWrite = store.sync.now();
+  assert.equal(store.sync.status().pending, true);
+  releases[0](1);
+
+  const deadline = Date.now() + 1500;
+  while (posts.length < 2 && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.equal(posts.length, 2, 'the queued edit must produce another POST');
+  assert.equal(posts[1].data.tasks.some(item => item.id === first.id), true);
+  assert.equal(posts[1].data.tasks.some(item => item.id === second.id), true);
+
+  releases[1](2);
+  await Promise.all([firstWrite, queuedWrite]);
+  assert.equal(store.sync.status().revision, 2);
+  assert.equal(store.sync.status().pending, false);
+  assert.equal(store.sync.status().ok, true);
+});

@@ -304,6 +304,7 @@
       return r.json();
     }).then(function (j) {
       syncState.revision = Number(j && j.revision || expectedRevision + 1);
+      var shouldPushAgain = syncState.pending;
       syncState.conflict = false;
       syncState.conflict_revision = null;
       syncState.pending = false;
@@ -311,7 +312,7 @@
       syncState.saved_at = (j && j.saved_at) || now();
       syncState.pushing = null;
       notifySync();
-      if (syncState.pending) { syncState.pending = false; return pushNow(); }
+      if (shouldPushAgain) return pushNow();
       return true;
     }).catch(function (error) {
       syncState.ok = false;

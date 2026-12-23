@@ -956,6 +956,10 @@
   function addProject(b) {
     var name = String(b.name || '').trim();
     if (!name) throw new Error('اسم المشروع مطلوب');
+    if (b.goal_id) {
+      var linkedGoal = find(db.goals, b.goal_id);
+      if (!linkedGoal || linkedGoal.archived_at) throw new Error('الهدف المرتبط بالمشروع غير موجود أو مؤرشف');
+    }
     var projectStart = String(b.start_date || todayStr()).slice(0, 10);
     if (!validDateString(projectStart)) throw new Error('تاريخ بداية المشروع غير صالح');
     var p = {
@@ -975,6 +979,10 @@
   function updateProject(id, b) {
     var p = find(db.projects, id);
     if (!p) throw new Error('المشروع غير موجود');
+    if (b.goal_id) {
+      var linkedGoal = find(db.goals, b.goal_id);
+      if (!linkedGoal || linkedGoal.archived_at) throw new Error('الهدف المرتبط بالمشروع غير موجود أو مؤرشف');
+    }
     if (b.start_date !== undefined && !validDateString(b.start_date)) {
       throw new Error('تاريخ بداية المشروع غير صالح');
     }
@@ -1218,6 +1226,10 @@
     b = b || {};
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان الهدف مطلوب');
+    if (b.value_id) {
+      var linkedValue = find(db.values, b.value_id);
+      if (!linkedValue || linkedValue.archived_at) throw new Error('القيمة المرتبطة بالهدف غير موجودة أو مؤرشفة');
+    }
     var scheduleMode = b.schedule_mode === 'duration' ? 'duration' : 'range';
     var start = scheduleMode === 'duration'
       ? (validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr())
@@ -1246,6 +1258,10 @@
     b = b || {};
     var g = find(db.goals, id);
     if (!g || g.archived_at) throw new Error('الهدف غير موجود');
+    if (b.value_id) {
+      var linkedValue = find(db.values, b.value_id);
+      if (!linkedValue || linkedValue.archived_at) throw new Error('القيمة المرتبطة بالهدف غير موجودة أو مؤرشفة');
+    }
     var scheduleMode = b.schedule_mode === 'duration' || b.schedule_mode === 'range'
       ? b.schedule_mode : (g.schedule_mode || 'range');
     var start = b.start_date !== undefined ? String(b.start_date) : String(g.start_date || todayStr());
@@ -1423,6 +1439,10 @@
   function addDesire(b) {
     var text = String(b.text || '').trim();
     if (!text) throw new Error('الرغبة مطلوبة');
+    if (b.challenge_id) {
+      var linkedChallenge = find(db.challenges, b.challenge_id);
+      if (!linkedChallenge || linkedChallenge.archived_at) throw new Error('التحدي المرتبط بالرغبة غير موجود أو مؤرشف');
+    }
     var d = {
       id: uid(), text: text, week_start: b.week_start || weekStart(todayStr()),
       target_pct: num(b.target_pct, 80), challenge_id: b.challenge_id ? String(b.challenge_id) : null,
@@ -1447,26 +1467,62 @@
       };
     });
   }
+  function validChallengeTaskReference(taskId) {
+    if (taskId == null || taskId === '') return true;
+    var id = String(taskId);
+    var dailyTask = find(db.tasks, id);
+    if (dailyTask && !dailyTask.archived_at) return true;
+    var projectTask = find(db.project_tasks, id);
+    if (projectTask && !projectTask.archived_at) {
+      var owner = find(db.projects, projectTask.project_id);
+      return !!(owner && !owner.archived_at);
+    }
+    var project = find(db.projects, id);
+    return !!(project && !project.archived_at);
+  }
   function addChallenge(b) {
+    b = b || {};
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان التحدي مطلوب');
-    var days = Math.max(1, num(b.days, 30));
+    var rawDays = b.days === undefined ? 30 : Number(b.days);
+    if (!Number.isInteger(rawDays) || rawDays < 1 || rawDays > 36525) {
+      throw new Error('مدة التحدي يجب أن تكون عدداً صحيحاً بين يوم واحد و100 سنة');
+    }
+    var start = String(b.start || todayStr());
+    if (!validDateString(start)) throw new Error('تاريخ بداية التحدي غير صالح');
+    var end = String(b.end || addDays(start, rawDays - 1));
+    if (!validDateString(end) || end < start) throw new Error('تاريخ نهاية التحدي غير صالح');
+    if (b.task_id && !validChallengeTaskReference(b.task_id)) {
+      throw new Error('المهمة المرتبطة بالتحدي غير موجودة أو مؤرشفة');
+    }
     var c = {
-      id: uid(), title: title, task_id: b.task_id ? String(b.task_id) : null, task_title: String(b.task_title || ''), days: days,
-      start: b.start || todayStr(), end: b.end || addDays(b.start || todayStr(), days - 1),
+      id: uid(), title: title, task_id: b.task_id ? String(b.task_id) : null, task_title: String(b.task_title || ''), days: rawDays,
+      start: start, end: end,
       done_at: null, created_at: now(), archived_at: null
     };
     db.challenges.push(c); save(); return clone(c);
   }
   function updateChallenge(id, b) {
+    b = b || {};
     var c = find(db.challenges, id);
-    if (!c) throw new Error('التحدي غير موجود');
+    if (!c || c.archived_at) throw new Error('التحدي غير موجود');
+    if (b.task_id && !validChallengeTaskReference(b.task_id)) {
+      throw new Error('المهمة المرتبطة بالتحدي غير موجودة أو مؤرشفة');
+    }
+    var nextDays = b.days === undefined ? c.days : Number(b.days);
+    if (!Number.isInteger(nextDays) || nextDays < 1 || nextDays > 36525) {
+      throw new Error('مدة التحدي يجب أن تكون عدداً صحيحاً بين يوم واحد و100 سنة');
+    }
+    var nextEnd = b.days === undefined ? c.end : addDays(c.start || todayStr(), nextDays - 1);
+    if (!validDateString(c.start || todayStr()) || !validDateString(nextEnd) || nextEnd < c.start) {
+      throw new Error('نطاق تاريخ التحدي غير صالح');
+    }
     if (b.title !== undefined) c.title = String(b.title || '').trim() || c.title;
     if (b.task_title !== undefined) c.task_title = String(b.task_title || '');
     if (b.task_id !== undefined) c.task_id = b.task_id ? String(b.task_id) : null;
     if (b.days !== undefined) {
-      c.days = Math.max(1, num(b.days, c.days));
-      c.end = addDays(c.start || todayStr(), c.days - 1);
+      c.days = nextDays;
+      c.end = nextEnd;
     }
     save(); return clone(c);
   }
@@ -1503,6 +1559,10 @@
     function addExperience(b) {
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان التجربة مطلوب');
+    if (b.goal_id) {
+      var linkedGoal = find(db.goals, b.goal_id);
+      if (!linkedGoal || linkedGoal.archived_at) throw new Error('الهدف المرتبط بالتجربة غير موجود أو مؤرشف');
+    }
     var e = {
       id: uid(), title: title, body: String(b.body || ''), category: b.category || 'تجربة',
       goal_id: b.goal_id ? String(b.goal_id) : null, tags: String(b.tags || ''),

@@ -954,3 +954,40 @@ test('a malformed newer server snapshot cannot replace valid local data', async 
   assert.equal(saved.tasks[0].id, 'local-safe-task');
   assert.equal(saved.settings.plan_start, '2026-01-01');
 });
+
+test('linked goals, projects, experiences and desires reject missing or archived parent records', async () => {
+  const store = await freshStore();
+  const value = store.addValue({ name: 'قيمة مرتبطة' });
+  const goal = store.addGoal({ title: 'هدف صالح', value_id: value.id });
+  const project = store.addProject({ name: 'مشروع صالح', goal_id: goal.id });
+  assert.equal(store.getProject(project.id).goal_id, goal.id);
+
+  const archivedValue = store.addValue({ name: 'قيمة مؤرشفة' });
+  store.archiveValue(archivedValue.id);
+  assert.throws(() => store.addGoal({ title: 'هدف بلا قيمة صالحة', value_id: archivedValue.id }), /القيمة المرتبطة/);
+  assert.throws(() => store.addProject({ name: 'مشروع بلا هدف صالح', goal_id: 'missing-goal' }), /الهدف المرتبط بالمشروع/);
+  assert.throws(() => store.addExperience({ title: 'تجربة بلا هدف صالح', goal_id: 'missing-goal' }), /الهدف المرتبط بالتجربة/);
+
+  const task = store.addTask({ title: 'مهمة للتحدي' });
+  const challenge = store.addChallenge({ title: 'تحدٍ صحيح', task_id: task.id, start: '2027-01-01', days: 7 });
+  const desire = store.addDesire({ text: 'رغبة مرتبطة', challenge_id: challenge.id });
+  assert.equal(desire.challenge_id, challenge.id);
+  assert.throws(() => store.addDesire({ text: 'رغبة يتيمة', challenge_id: 'missing-challenge' }), /التحدي المرتبط بالرغبة/);
+  assert.throws(() => store.addChallenge({ title: 'تحدٍ بمهمة مفقودة', task_id: 'missing-task' }), /المهمة المرتبطة بالتحدي/);
+});
+
+test('challenge dates and durations are validated before an existing challenge is changed', async () => {
+  const store = await freshStore();
+  const task = store.addTask({ title: 'مهمة مرتبطة' });
+  const challenge = store.addChallenge({ title: 'تحدٍ قائم', task_id: task.id, start: '2027-01-01', days: 7 });
+  assert.equal(challenge.end, '2027-01-07');
+
+  assert.throws(() => store.addChallenge({ title: 'تاريخ غير صالح', start: '2027-02-30', days: 7 }), /تاريخ بداية التحدي/);
+  assert.throws(() => store.addChallenge({ title: 'مدة غير صحيحة', days: 1.5 }), /مدة التحدي/);
+  assert.throws(() => store.updateChallenge(challenge.id, { title: 'عنوان يجب ألا يحفظ', days: 0 }), /مدة التحدي/);
+
+  const unchanged = store.getChallenges().find(item => item.id === challenge.id);
+  assert.equal(unchanged.title, 'تحدٍ قائم');
+  assert.equal(unchanged.days, 7);
+  assert.equal(unchanged.end, '2027-01-07');
+});

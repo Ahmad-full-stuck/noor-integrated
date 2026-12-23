@@ -1,0 +1,134 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const pages = ['today', 'vision', 'projects', 'timer', 'stats', 'journal', 'library', 'archive', 'experiences'];
+const viewports = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'small-laptop', width: 1024, height: 768 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'mobile', width: 390, height: 844 },
+  { name: 'small-mobile', width: 320, height: 700 }
+];
+
+function availablePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(error => error ? reject(error) : resolve(address.port));
+    });
+  });
+}
+
+async function waitForServer(url, child, readOutput) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (child.exitCode !== null) {
+      throw new Error('Noor test server exited early.\n' + readOutput());
+    }
+    try {
+      const response = await fetch(url + '/api/health', { cache: 'no-store' });
+      const body = await response.json();
+      if (response.ok && body.ok === true && body.db === 'connected') return;
+    } catch (_) {}
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  throw new Error('Noor test server did not become healthy.\n' + readOutput());
+}
+
+(async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'noor-browser-smoke-'));
+  const port = await availablePort();
+  const baseUrl = 'http://127.0.0.1:' + port;
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: Object.assign({}, process.env, {
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      NOOR_DB: path.join(tempDir, 'noor-test.db')
+    }),
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let output = '';
+  child.stdout.on('data', chunk => { output += chunk.toString(); });
+  child.stderr.on('data', chunk => { output += chunk.toString(); });
+
+  let browser;
+  try {
+    await waitForServer(baseUrl, child, () => output);
+    browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') pageErrors.push('console: ' + message.text());
+    });
+
+    for (const viewport of viewports) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto(baseUrl + '/', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => document.body.classList.contains('noor-app-ready'), null, { timeout: 10000 });
+      const meta = await page.locator('meta[name="viewport"]').getAttribute('content');
+      assert.match(meta || '', /viewport-fit=cover/, 'viewport must respect device safe areas');
+
+      for (const key of pages) {
+        await page.locator('.nav-item[data-page="' + key + '"]').click();
+        await page.waitForFunction(expected => document.body.dataset.page === expected, key, { timeout: 5000 });
+        await page.waitForFunction(() => {
+          const content = document.getElementById('content');
+          return !!content && !content.querySelector('.loading');
+        }, null, { timeout: 8000 });
+
+        const title = (await page.locator('#page-title').textContent() || '').trim();
+        const bodyText = (await page.locator('#content').innerText()).trim();
+        const renderError = await page.locator('#content .error-box').count();
+        assert.ok(title, viewport.name + ': ' + key + ' page title must render');
+        assert.ok(bodyText.length > 0, viewport.name + ': ' + key + ' page must not be blank');
+        assert.equal(renderError, 0, viewport.name + ': ' + key + ' page must not show a render error');
+
+        const dimensions = await page.evaluate(() => {
+          const doc = document.documentElement;
+          const content = document.querySelector('.content-area');
+          const rect = content ? content.getBoundingClientRect() : null;
+          return {
+            viewport: window.innerWidth,
+            document: doc.scrollWidth,
+            contentLeft: rect ? rect.left : null,
+            contentRight: rect ? rect.right : null
+          };
+        });
+        assert.ok(
+          dimensions.document <= dimensions.viewport + 1,
+          viewport.name + ': ' + key + ' page overflows horizontally: ' + JSON.stringify(dimensions)
+        );
+        assert.ok(
+          dimensions.contentLeft >= -1 && dimensions.contentRight <= dimensions.viewport + 1,
+          viewport.name + ': ' + key + ' content escapes the safe viewport: ' + JSON.stringify(dimensions)
+        );
+      }
+    }
+
+    assert.deepEqual(pageErrors, [], 'browser console/page errors must be empty');
+    await context.close();
+    console.log('Browser smoke passed: ' + pages.length + ' sections × ' + viewports.length + ' viewport sizes.');
+  } finally {
+    if (browser) await browser.close();
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await new Promise(resolve => child.once('exit', resolve));
+    }
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+})().catch(error => {
+  console.error(error && error.stack ? error.stack : error);
+  process.exitCode = 1;
+});

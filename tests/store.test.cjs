@@ -913,8 +913,10 @@ test('task, journal and project date inputs reject impossible calendar dates', a
   const task = store.addTask({ title: 'مهمة بتاريخ صالح' });
   const originalDate = task.date;
   assert.throws(() => store.addTask({ title: 'مهمة بتاريخ مستحيل', date: '2027-02-30' }), /تاريخ المهمة غير صالح/);
-  assert.throws(() => store.updateTask(task.id, { date: '2027-02-30' }), /تاريخ المهمة غير صالح/);
-  assert.equal(store.dump().data.tasks.find(item => item.id === task.id).date, originalDate);
+  assert.throws(() => store.updateTask(task.id, { title: 'عنوان لا يجب أن يُحفظ', date: '2027-02-30' }), /تاريخ المهمة غير صالح/);
+  const unchanged = store.dump().data.tasks.find(item => item.id === task.id);
+  assert.equal(unchanged.date, originalDate);
+  assert.equal(unchanged.title, 'مهمة بتاريخ صالح');
 
   assert.throws(() => store.addJournal({ body: 'تدوينة بتاريخ مستحيل', date: '2027-02-30' }), /تاريخ التدوينة غير صالح/);
   assert.throws(() => store.addProject({ name: 'مشروع بتاريخ مستحيل', start_date: '2027-02-30' }), /تاريخ بداية المشروع غير صالح/);

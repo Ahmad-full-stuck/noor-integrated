@@ -796,15 +796,16 @@
   function updateTask(id, b) {
     var t = find(db.tasks, id);
     if (!t) throw new Error('المهمة غير موجودة');
+    var nextDate = null;
+    if (b.date !== undefined) {
+      nextDate = String(b.date || '');
+      if (!validDateString(nextDate)) throw new Error('تاريخ المهمة غير صالح');
+    }
     var parentProjectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     if (b.title !== undefined) t.title = String(b.title || '').trim() || t.title;
     if (b.desc !== undefined) t.desc = String(b.desc || '');
     if (b.project_id !== undefined) t.project_id = b.project_id ? String(b.project_id) : null;
-    if (b.date !== undefined) {
-      var nextDate = String(b.date || '');
-      if (!validDateString(nextDate)) throw new Error('تاريخ المهمة غير صالح');
-      t.date = nextDate;
-    }
+    if (nextDate !== null) t.date = nextDate;
     if (b.subs !== undefined || b.optional_subs !== undefined) {
       var nextSubs = normalizeSubs(b.subs === undefined ? t.subs : b.subs, t.subs,
         { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode });

@@ -145,11 +145,11 @@ test('goal planning assets receive fresh cache versions after a behavior change'
     'utf8'
   );
   assert.ok(indexSource.includes('css/polish.css?v=6'));
-  assert.ok(lockSource.includes('js/store.js?v=26'));
-  assert.ok(appSource.includes('js/store.js?v=26'));
-  assert.ok(indexSource.includes('js/lock.js?v=11'));
+  assert.ok(lockSource.includes('js/store.js?v=27'));
+  assert.ok(appSource.includes('js/store.js?v=27'));
+  assert.ok(indexSource.includes('js/lock.js?v=12'));
   assert.ok(lockSource.includes('js/cloud-sync.js?v=3'));
-  assert.ok(lockSource.includes('js/app.js?v=32'));
+  assert.ok(lockSource.includes('js/app.js?v=33'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
@@ -266,4 +266,9 @@ test('settings expose the no-rest-day option inside the actual rest-day selector
   const selector = appSource.slice(start, end);
   assert.ok(selector.includes('value="7"'), 'selector must offer value 7');
   assert.ok(selector.includes('دون يوم عطلة'), 'value 7 must be labelled clearly');
+});
+
+test('local Node sync conflicts are visible rather than reported as ordinary offline status', () => {
+  assert.match(appSource, /persistence\\.conflict/);
+  assert.ok(appSource.includes('تعارض مزامنة: توجد نسخة أحدث على الخادم'));
 });

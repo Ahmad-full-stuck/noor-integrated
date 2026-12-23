@@ -250,7 +250,10 @@
      - عند الفتح: يجلب أحدث لقطة من قاعدة البيانات إن وُجدت.
      - بعد كل تعديل: يدفع اللقطة كاملة إلى /api/sync (بترويسة X-Noor-Sync).
      - إذا تعذر الاتصال: تبقى النسخة المحلية وتُرسل تلقائياً عند العودة. */
-  var syncState = { ok: false, saved_at: null, pushing: null, pending: false, timer: null, listeners: [] };
+  var syncState = {
+    ok: false, saved_at: null, revision: 0, conflict: false, conflict_revision: null,
+    pushing: null, pending: false, timer: null, listeners: []
+  };
 
   function apiAvailable() {
     if (global.NOOR_CLOUD_MODE) return false;
@@ -272,29 +275,54 @@
   }
   function pushNow() {
     if (!apiAvailable()) { syncState.ok = false; notifySync(); return Promise.resolve(false); }
+    if (syncState.conflict) return Promise.resolve(false);
     if (syncState.pushing) {
       syncState.pending = true;
       return syncState.pushing.then(function () { return syncState.pending ? pushNow() : true; });
     }
     if (syncState.timer) { clearTimeout(syncState.timer); syncState.timer = null; }
+    var expectedRevision = Number(syncState.revision || 0);
     var payload = { app: 'noor', exported_at: now(), data: db };
     syncState.pushing = global.fetch('/api/sync', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Noor-Sync': '1',
+        'If-Match': String(expectedRevision)
+      },
       body: JSON.stringify(payload)
     }).then(function (r) {
+      if (r.status === 409) {
+        return r.json().then(function (body) {
+          var conflict = new Error('sync-conflict');
+          conflict.status = 409;
+          conflict.revision = Number(body && body.revision || 0);
+          throw conflict;
+        });
+      }
       if (!r.ok) throw new Error('sync-status-' + r.status);
       return r.json();
     }).then(function (j) {
+      syncState.revision = Number(j && j.revision || expectedRevision + 1);
+      syncState.conflict = false;
+      syncState.conflict_revision = null;
+      syncState.pending = false;
       syncState.ok = true;
       syncState.saved_at = (j && j.saved_at) || now();
       syncState.pushing = null;
       notifySync();
       if (syncState.pending) { syncState.pending = false; return pushNow(); }
       return true;
-    }).catch(function () {
+    }).catch(function (error) {
       syncState.ok = false;
       syncState.pushing = null;
+      if (error && error.status === 409) {
+        syncState.conflict = true;
+        syncState.conflict_revision = Number(error.revision || 0);
+        syncState.pending = true;
+        notifySync();
+        return false;
+      }
       notifySync();
       if (syncState.pending) {
         syncState.pending = false;
@@ -310,6 +338,7 @@
       return;
     }
     if (!apiAvailable()) return;
+    if (syncState.conflict) { syncState.pending = true; notifySync(); return; }
     if (syncState.timer) clearTimeout(syncState.timer);
     syncState.timer = setTimeout(function () { syncState.timer = null; pushNow(); }, 200);
   }
@@ -320,10 +349,19 @@
       if (!r.ok) throw new Error('sync-status-' + r.status);
       return r.json();
     }).then(function (info) {
+      var infoRevision = Number(info && info.revision);
+      syncState.revision = Number.isSafeInteger(infoRevision) && infoRevision >= 0 ? infoRevision : 0;
+      syncState.conflict = false;
+      syncState.conflict_revision = null;
       if (!info || !info.exists) return null;
       return global.fetch('/api/sync', { cache: 'no-store', headers: { 'X-Noor-Client': '1' } }).then(function (r) {
         if (r.status === 404) return null;
         if (!r.ok) throw new Error('sync-status-' + r.status);
+        var header = r.headers && r.headers.get ? r.headers.get('X-Noor-Revision') : null;
+        var revision = Number(header);
+        if (header !== null && header !== undefined && Number.isSafeInteger(revision) && revision >= 0) {
+          syncState.revision = revision;
+        }
         return r.json();
       });
     }).then(function (remote) {
@@ -337,6 +375,9 @@
           persistLocal();
           syncState.ok = true;
           syncState.saved_at = remote.exported_at || null;
+          syncState.conflict = false;
+          syncState.conflict_revision = null;
+          syncState.pending = false;
           notifySync();
           return true;
         }
@@ -2936,8 +2977,10 @@
       onChange: onSyncChange,
       status: function () {
          return {
-           ok: syncState.ok, saved_at: syncState.saved_at, pushing: !!syncState.pushing,
-           pending: syncState.pending, local_ok: localSaveState.ok, local_error: localSaveState.error
+           ok: syncState.ok, saved_at: syncState.saved_at, revision: syncState.revision,
+           conflict: syncState.conflict, conflict_revision: syncState.conflict_revision,
+           pushing: !!syncState.pushing, pending: syncState.pending,
+           local_ok: localSaveState.ok, local_error: localSaveState.error
          };
        }
     }

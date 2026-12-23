@@ -146,7 +146,9 @@
     var st = S.stats();
     if (!global.NOOR_CLOUD_MODE) {
       var persistence = S.sync && S.sync.status ? S.sync.status() : null;
-      if (persistence && persistence.local_ok === false && !persistence.ok) {
+      if (persistence && persistence.conflict) {
+        $('#statusText').textContent = 'تعارض مزامنة: توجد نسخة أحدث على الخادم. صدّر بياناتك المحلية قبل إعادة تحميل الصفحة للمراجعة';
+      } else if (persistence && persistence.local_ok === false && !persistence.ok) {
         $('#statusText').textContent = 'تحذير: تعذر حفظ التغييرات على الجهاز أو الخادم';
       } else {
         $('#statusText').textContent = 'اليوم: ' + st.today.done + '/' + st.today.total + ' — ' + st.today.pct + '%';
@@ -1900,7 +1902,7 @@
       var safeBase = base.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
       frame.srcdoc = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="' + safeBase + '"></head><body>' +
         '<script src="js/simulation-runtime.js?v=2"><\/script>' +
-        '<script src="js/store.js?v=26"><\/script></body></html>';
+        '<script src="js/store.js?v=27"><\/script></body></html>';
       document.body.appendChild(frame);
     });
   }

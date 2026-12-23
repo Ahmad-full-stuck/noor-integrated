@@ -1572,3 +1572,48 @@ test('archived project tasks and projects cannot receive completion mutations', 
   assert.throws(() => store.setProjectComplete(another.id, 'true'), /المشروع غير موجود أو مؤرشف/);
   assert.throws(() => store.addProjectTask(another.id, { title: 'لا ينبغي إضافتها' }), /المشروع غير موجود أو مؤرشف/);
 });
+
+test('local Node sync uses revision compare-and-swap and stops retrying after a conflict', async () => {
+  const calls = [];
+  let posts = 0;
+  function response(data, status = 200, headers = {}) {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => data,
+      headers: { get: key => headers[String(key).toLowerCase()] || null }
+    };
+  }
+  const fetch = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (url === '/api/sync/info') return response({ exists: false, revision: 5 });
+    if (url === '/api/sync' && init.method === 'POST') {
+      posts++;
+      if (posts === 1) return response({ ok: true, revision: 6, saved_at: '2026-12-23T10:00:00.000Z' });
+      return response({ error: 'revision conflict', code: 'revision_conflict', revision: 7 }, 409);
+    }
+    throw new Error('Unexpected local sync request: ' + url);
+  };
+  const store = createStore(Date, null, { location: { protocol: 'http:' }, fetch });
+  await store.ready;
+  assert.equal(store.sync.status().revision, 5);
+
+  store.addTask({ title: 'حفظ محلي أول' });
+  assert.equal(await store.sync.now(), true);
+  const firstWrite = calls.find(call => call.init.method === 'POST');
+  assert.equal(firstWrite.init.headers['X-Noor-Sync'], '1');
+  assert.equal(firstWrite.init.headers['If-Match'], '5');
+  assert.equal(store.sync.status().revision, 6);
+  assert.equal(store.sync.status().conflict, false);
+
+  store.addTask({ title: 'كتابة محلية قديمة' });
+  assert.equal(await store.sync.now(), false);
+  assert.equal(posts, 2);
+  assert.equal(store.sync.status().conflict, true);
+  assert.equal(store.sync.status().conflict_revision, 7);
+  assert.equal(store.sync.status().pending, true);
+
+  store.addTask({ title: 'تعديل محلي أثناء التعارض' });
+  assert.equal(await store.sync.now(), false);
+  assert.equal(posts, 2, 'stale local revisions must not be retried automatically');
+});

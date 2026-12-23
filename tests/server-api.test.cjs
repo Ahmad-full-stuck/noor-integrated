@@ -120,6 +120,34 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
     });
     assert.equal(malformedCollections.status, 400);
 
+    const malformedNested = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': '0' },
+      body: JSON.stringify({
+        app: 'noor',
+        data: {
+          settings: {},
+          tasks: [{ id: 'bad-nested', subs: [{ id: 'step', title: 'خطوة', sources: [null] }] }]
+        }
+      })
+    });
+    assert.equal(malformedNested.status, 400);
+    const excessiveNestedDepth = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': '0' },
+      body: JSON.stringify((function () {
+        const snapshot = { app: 'noor', data: { settings: {}, tasks: [{ id: 'deep', subs: [] }] } };
+        let node = { id: 'root', title: 'الجذر' };
+        snapshot.data.tasks[0].subs = [node];
+        for (let depth = 0; depth < 9; depth++) {
+          node.children = [{ id: 'child-' + depth, title: 'خطوة ' + depth }];
+          node = node.children[0];
+        }
+        return snapshot;
+      })())
+    });
+    assert.equal(excessiveNestedDepth.status, 400);
+
     const initialInfo = await fetch(base + '/api/sync/info', { headers: { 'X-Noor-Client': '1' } });
     const initialMeta = await initialInfo.json();
     assert.equal(initialMeta.exists, false);

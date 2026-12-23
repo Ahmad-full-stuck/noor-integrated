@@ -1667,3 +1667,27 @@ test('local sync sends a follow-up snapshot when edits arrive during an in-fligh
   assert.equal(store.sync.status().pending, false);
   assert.equal(store.sync.status().ok, true);
 });
+
+test('restore rejects malformed nested subtask sources and excessive depth without replacing current data', async () => {
+  const store = await freshStore();
+  store.addTask({ title: 'مهمة سليمة باقية' });
+  const before = JSON.stringify(store.dump().data);
+
+  const invalidSource = store.dump();
+  invalidSource.data.tasks[0].subs = [{
+    id: 'sub-invalid-source', title: 'خطوة',
+    sources: [null]
+  }];
+  assert.throws(() => store.restore(invalidSource), /شجرة الخطوات الفرعية/);
+  assert.equal(JSON.stringify(store.dump().data), before);
+
+  const tooDeep = store.dump();
+  let node = { id: 'root', title: 'الجذر' };
+  tooDeep.data.tasks[0].subs = [node];
+  for (let depth = 0; depth < 9; depth++) {
+    node.children = [{ id: 'child-' + depth, title: 'خطوة ' + depth }];
+    node = node.children[0];
+  }
+  assert.throws(() => store.restore(tooDeep), /شجرة الخطوات الفرعية/);
+  assert.equal(JSON.stringify(store.dump().data), before);
+});

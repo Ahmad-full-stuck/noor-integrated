@@ -171,6 +171,40 @@ const SNAPSHOT_COLLECTIONS = new Set([
 function isRecord(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
+function isValidSubtaskRows(value, depth = 0) {
+  if (depth > 8) return false;
+  let rows;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!text) return true;
+    if (text.length > 100000) return false;
+    if (text.startsWith('[')) {
+      try {
+        rows = JSON.parse(text);
+        if (!Array.isArray(rows)) return false;
+      } catch (_) { return false; }
+    } else {
+      rows = text.split(/\r?\n/).filter(line => line.trim());
+    }
+  } else if (Array.isArray(value)) {
+    rows = value;
+  } else {
+    return false;
+  }
+  if (rows.length > 200) return false;
+  for (const row of rows) {
+    if (typeof row === 'string') {
+      if (row.length > 2000) return false;
+      continue;
+    }
+    if (!isRecord(row)) return false;
+    if (row.children !== undefined && !isValidSubtaskRows(row.children, depth + 1)) return false;
+    if (row.subtasks !== undefined && !isValidSubtaskRows(row.subtasks, depth + 1)) return false;
+    if (row.sources !== undefined &&
+        (!Array.isArray(row.sources) || row.sources.length > 50 || row.sources.some(source => !isRecord(source)))) return false;
+  }
+  return true;
+}
 function isValidSnapshotData(data) {
   if (!isRecord(data) || !isRecord(data.settings)) return false;
   for (const key of SNAPSHOT_COLLECTIONS) {
@@ -178,20 +212,20 @@ function isValidSnapshotData(data) {
     if (!Array.isArray(data[key]) || data[key].some(item => !isRecord(item))) return false;
   }
   for (const task of data.tasks || []) {
-    if (task.subs !== undefined && !Array.isArray(task.subs)) return false;
+    if (task.subs !== undefined && (!Array.isArray(task.subs) || !isValidSubtaskRows(task.subs))) return false;
   }
   for (const project of data.projects || []) {
     if (project.study !== undefined && !Array.isArray(project.study)) return false;
     if (project.library_ids !== undefined && !Array.isArray(project.library_ids)) return false;
     for (const subject of project.study || []) {
       if (!isRecord(subject)) return false;
-      if (subject.tasks !== undefined && !Array.isArray(subject.tasks)) return false;
+      if (subject.tasks !== undefined && (!Array.isArray(subject.tasks) || subject.tasks.length > 500)) return false;
       if (subject.library_ids !== undefined && !Array.isArray(subject.library_ids)) return false;
     }
   }
   for (const task of data.project_tasks || []) {
-    if (task.subtasks !== undefined && !Array.isArray(task.subtasks)) return false;
-    if (task.sources !== undefined && !Array.isArray(task.sources)) return false;
+    if (task.subtasks !== undefined && (!Array.isArray(task.subtasks) || !isValidSubtaskRows(task.subtasks))) return false;
+    if (task.sources !== undefined && (!Array.isArray(task.sources) || task.sources.length > 200)) return false;
   }
   return true;
 }

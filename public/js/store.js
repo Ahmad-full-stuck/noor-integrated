@@ -125,6 +125,47 @@
 
   var db = fresh();
 
+  function validateSubtaskRows(value, depth) {
+    depth = depth || 0;
+    if (depth > 8) return false;
+    var rows;
+    if (typeof value === 'string') {
+      var rawText = value.trim();
+      if (!rawText) return true;
+      if (rawText.length > 100000) return false;
+      if (rawText.charAt(0) === '[') {
+        try {
+          rows = JSON.parse(rawText);
+          if (!Array.isArray(rows)) return false;
+        } catch (_) { return false; }
+      } else {
+        rows = rawText.split(/\r?\n/).filter(function (line) { return !!line.trim(); });
+      }
+    } else if (Array.isArray(value)) {
+      rows = value;
+    } else {
+      return false;
+    }
+    if (rows.length > 200) return false;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (typeof row === 'string') {
+        if (row.length > 2000) return false;
+        continue;
+      }
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+      if (row.children !== undefined && !validateSubtaskRows(row.children, depth + 1)) return false;
+      if (row.subtasks !== undefined && !validateSubtaskRows(row.subtasks, depth + 1)) return false;
+      if (row.sources !== undefined) {
+        if (!Array.isArray(row.sources) || row.sources.length > 50) return false;
+        if (row.sources.some(function (source) {
+          return !source || typeof source !== 'object' || Array.isArray(source);
+        })) return false;
+      }
+    }
+    return true;
+  }
+
   function validateIntegratedData(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       throw new Error('بيانات النسخة غير صالحة.');
@@ -156,11 +197,36 @@
       if (task.subs !== undefined && !Array.isArray(task.subs)) {
         throw new Error('قائمة الخطوات الفرعية لمهمة غير صالحة.');
       }
+      if (task.subs !== undefined && !validateSubtaskRows(task.subs, 0)) {
+        throw new Error('شجرة الخطوات الفرعية تحتوي بنية أو عمقاً غير صالح.');
+      }
+    });
+    (Array.isArray(data.project_tasks) ? data.project_tasks : []).forEach(function (task) {
+      if (task.subtasks !== undefined && !Array.isArray(task.subtasks)) {
+        throw new Error('قائمة خطوات مهمة المشروع غير صالحة.');
+      }
+      if (task.subtasks !== undefined && !validateSubtaskRows(task.subtasks, 0)) {
+        throw new Error('شجرة خطوات مهمة المشروع تحتوي بنية أو عمقاً غير صالح.');
+      }
+      if (task.sources !== undefined && (!Array.isArray(task.sources) || task.sources.length > 200)) {
+        throw new Error('مصادر مهمة المشروع غير صالحة.');
+      }
     });
     (Array.isArray(data.projects) ? data.projects : []).forEach(function (project) {
       if (project.study !== undefined && !Array.isArray(project.study)) {
         throw new Error('قائمة الدراسة داخل مشروع غير صالحة.');
       }
+      (project.study || []).forEach(function (subject) {
+        if (!subject || typeof subject !== 'object' || Array.isArray(subject)) {
+          throw new Error('مادة دراسية داخل المشروع غير صالحة.');
+        }
+        if (subject.tasks !== undefined && (!Array.isArray(subject.tasks) || subject.tasks.length > 500)) {
+          throw new Error('مهام المادة الدراسية غير صالحة.');
+        }
+        if (subject.library_ids !== undefined && !Array.isArray(subject.library_ids)) {
+          throw new Error('مصادر المادة الدراسية غير صالحة.');
+        }
+      });
     });
   }
 
@@ -831,7 +897,9 @@
     depth = depth || 0;
     if (depth > 8) return [];
     var incoming = subtaskRows(value);
-    var previous = Array.isArray(existing) ? existing : [];
+    var previous = Array.isArray(existing) ? existing.filter(function (item) {
+      return !!item && typeof item === 'object' && !Array.isArray(item);
+    }) : [];
     return incoming.slice(0, 200).map(function (raw, index) {
       if (typeof raw === 'string') raw = { title: raw };
       if (!raw || typeof raw !== 'object') return null;
@@ -853,7 +921,9 @@
         optional: !required,
         children_mode: String(raw.children_mode || prior.children_mode || 'sequence') === 'parallel' ? 'parallel' : 'sequence',
         children: normalizeSubtaskTree(children, prior.children, depth + 1),
-        sources: sources.map(function (source) {
+        sources: sources.filter(function (source) {
+          return !!source && typeof source === 'object' && !Array.isArray(source);
+        }).slice(0, 50).map(function (source) {
           return { type: String(source.type || 'link'), title: String(source.title || ''), url: String(source.url || '') };
         }).filter(function (source) { return source.title || source.url; }),
         source: String(raw.source !== undefined ? raw.source : (prior.source || '')),

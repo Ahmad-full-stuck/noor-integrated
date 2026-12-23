@@ -1180,3 +1180,36 @@ test('restoring an archived unfinished project task reopens a project that becam
   assert.equal(restored.archived_at, null);
   assert.ok(store.daily().tasks.some(item => item.source === 'project' && item.src_id === second.id));
 });
+
+test('an empty habit day selection means every day and daily generation remains idempotent', async () => {
+  const instant = new Date('2027-01-04T12:00:00.000Z').getTime();
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+  }
+  const store = createStore(FixedDate);
+  await store.ready;
+  store.setSettings({ rest_day: 7 });
+  const habit = store.addHabit({ title: 'عادة يومية بلا تحديد أيام' });
+  const first = store.daily();
+  assert.equal(first.habits.filter(item => item.habit_id === habit.id).length, 1);
+  const second = store.daily();
+  assert.equal(second.habits.filter(item => item.habit_id === habit.id).length, 1);
+  assert.equal(store.dump().data.habit_occ.filter(item => item.habit_id === habit.id).length, 1);
+});
+
+test('weekday inputs are normalized strictly and rejected atomically when malformed', async () => {
+  const store = await freshStore();
+  const habit = store.addHabit({ title: 'عادة بأيام متكررة', days: '5,2,2' });
+  assert.equal(habit.days, '2,5');
+  assert.throws(() => store.addHabit({ title: 'يوم غير صالح', days: '2abc' }), /أرقاماً من 0 إلى 6/);
+  assert.throws(() => store.updateHabit(habit.id, { title: 'عنوان جزئي', days: '7' }), /أرقاماً من 0 إلى 6/);
+  const unchanged = store.getHabits().find(item => item.id === habit.id);
+  assert.equal(unchanged.title, 'عادة بأيام متكررة');
+  assert.equal(unchanged.days, '2,5');
+
+  const project = store.addProject({ name: 'مشروع الأيام' });
+  assert.throws(() => store.addProjectTask(project.id, { title: 'مهمة يوم خطأ', days: '1,9' }), /أرقاماً من 0 إلى 6/);
+  const host = store.addBarrierHost({ title: 'حاجز الأيام' });
+  assert.throws(() => store.addBarrierTask(host.id, { title: 'مهمة حاجز يوم خطأ', days: '-1' }), /أرقاماً من 0 إلى 6/);
+});

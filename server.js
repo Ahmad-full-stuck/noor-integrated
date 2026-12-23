@@ -81,8 +81,21 @@ function setKV(key, value) {
 }
 
 /* ===== أدوات ===== */
+const SECURITY_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+});
+function responseHeaders(extra) {
+  return Object.assign({}, SECURITY_HEADERS, extra || {});
+}
 function sendJSON(res, code, obj) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(code, responseHeaders({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  }));
   res.end(JSON.stringify(obj));
 }
 function readBody(req, limitBytes) {
@@ -143,7 +156,7 @@ async function handleApi(req, res, url) {
   if (req.method === 'GET' && pathname === '/api/sync') {
     const raw = getKV('snapshot_latest');
     if (!raw) return sendJSON(res, 404, { error: 'لا توجد بيانات محفوظة بعد' });
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(200, responseHeaders({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }));
     return res.end(raw);
   }
 
@@ -188,23 +201,29 @@ async function handleApi(req, res, url) {
 }
 
 /* ===== الملفات الثابتة ===== */
-function notFound(res, msg) {
-  res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>نُور — 404</title></head>' +
+function notFound(res, msg, headOnly) {
+  res.writeHead(404, responseHeaders({ 'Content-Type': 'text/html; charset=utf-8' }));
+  const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>نُور — 404</title></head>' +
     '<body style="font-family:Tajawal,system-ui,sans-serif;background:#F4F4F0;color:#111;display:flex;min-height:100vh;align-items:center;justify-content:center">' +
     '<div style="text-align:center;border:2px solid #111;padding:24px 32px"><h1>٤٠٤</h1><p>' + (msg || 'الصفحة غير موجودة') +
-    '</p><a href="/" style="color:#B85C38">العودة إلى نور</a></div></body></html>');
+    '</p><a href="/" style="color:#B85C38">العودة إلى نور</a></div></body></html>';
+  res.end(headOnly ? undefined : html);
 }
-function serveIndex(res) {
+function serveIndex(res, headOnly) {
   fs.readFile(path.join(ROOT, 'index.html'), (err, buf) => {
-    if (err) { res.writeHead(500); return res.end('لا يوجد index.html'); }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end(buf);
+    if (err) { res.writeHead(500, responseHeaders()); return res.end(headOnly ? undefined : 'لا يوجد index.html'); }
+    res.writeHead(200, responseHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }));
+    res.end(headOnly ? undefined : buf);
   });
 }
 function serveStatic(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, responseHeaders({ 'Content-Type': 'text/plain; charset=utf-8', 'Allow': 'GET, HEAD' }));
+    return res.end('Method Not Allowed');
+  }
+  const headOnly = req.method === 'HEAD';
   let pathname;
-  try { pathname = decodeURIComponent(url.pathname); } catch (_) { return notFound(res, 'مسار غير صالح'); }
+  try { pathname = decodeURIComponent(url.pathname); } catch (_) { return notFound(res, 'مسار غير صالح', headOnly); }
   if (pathname === '/') pathname = '/index.html';
 
   /* ملفات قاعدة البيانات وملفات التشغيل لا تُقدَّم للتنقل */
@@ -212,22 +231,26 @@ function serveStatic(req, res, url) {
       pathname === '/server.js' || pathname === '/package.json' ||
       pathname.startsWith('/backups/') || pathname === '/start.bat' || pathname === '/start.sh' ||
       pathname === '/README.md') {
-    return notFound(res, 'غير موجود');
+    return notFound(res, 'غير موجود', headOnly);
   }
 
   const filePath = safeJoin(ROOT, pathname);
-  if (!filePath) { res.writeHead(403); return res.end('Forbidden'); }
+  if (!filePath) {
+    res.writeHead(403, responseHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }));
+    return res.end(headOnly ? undefined : 'Forbidden');
+  }
 
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) {
-      if (!path.extname(pathname)) return serveIndex(res);
-      return notFound(res, 'الملف غير موجود');
+      if (!path.extname(pathname)) return serveIndex(res, headOnly);
+      return notFound(res, 'الملف غير موجود', headOnly);
     }
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
+    res.writeHead(200, responseHeaders({
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': 'no-cache'
-    });
+    }));
+    if (headOnly) return res.end();
     const stream = fs.createReadStream(filePath);
     stream.on('error', () => { try { res.destroy(); } catch (_) {} });
     stream.pipe(res);
@@ -236,7 +259,9 @@ function serveStatic(req, res, url) {
 
 /* ===== الخادم ===== */
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); }
+  catch (_) { return sendJSON(res, 400, { error: 'مسار الطلب غير صالح' }); }
   if (url.pathname.startsWith('/api/')) {
     handleApi(req, res, url).catch((e) => sendJSON(res, 500, { error: String((e && e.message) || e) }));
     return;

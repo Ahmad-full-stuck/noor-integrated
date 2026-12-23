@@ -59,6 +59,21 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
   try {
     const health = await waitForServer(child, base + '/api/health');
     assert.deepEqual(await health.json(), { ok: true, db: 'connected' });
+    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(health.headers.get('x-frame-options'), 'DENY');
+    assert.equal(health.headers.get('referrer-policy'), 'same-origin');
+
+    const page = await fetch(base + '/');
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.match(await page.text(), /<html lang="ar"/);
+
+    const blockedMethod = await fetch(base + '/', { method: 'POST', body: 'not allowed' });
+    assert.equal(blockedMethod.status, 405);
+    assert.equal(blockedMethod.headers.get('allow'), 'GET, HEAD');
+    const headPage = await fetch(base + '/', { method: 'HEAD' });
+    assert.equal(headPage.status, 200);
+    assert.equal(await headPage.text(), '');
 
     const missing = await fetch(base + '/api/sync');
     assert.equal(missing.status, 404);

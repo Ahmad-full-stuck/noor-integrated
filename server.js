@@ -219,8 +219,10 @@ function isValidSnapshotData(data) {
     if (project.library_ids !== undefined && !Array.isArray(project.library_ids)) return false;
     for (const subject of project.study || []) {
       if (!isRecord(subject)) return false;
-      if (subject.tasks !== undefined && (!Array.isArray(subject.tasks) || subject.tasks.length > 500)) return false;
-      if (subject.library_ids !== undefined && !Array.isArray(subject.library_ids)) return false;
+      if (subject.tasks !== undefined && (!Array.isArray(subject.tasks) || subject.tasks.length > 500 ||
+          subject.tasks.some(task => !isRecord(task) || typeof task.title !== 'string' || !task.title.trim()))) return false;
+      if (subject.library_ids !== undefined &&
+          (!Array.isArray(subject.library_ids) || subject.library_ids.some(id => typeof id !== 'string' && typeof id !== 'number'))) return false;
     }
   }
   for (const task of data.project_tasks || []) {

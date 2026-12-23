@@ -73,6 +73,7 @@ test('day simulation advances calendar days through the real store engine with c
   assert.equal(result.summary.issueCount, 0);
   assert.equal(result.summary.healthPercent, 100);
   assert.equal(result.summary.snapshots, 45);
+  assert.equal(result.summary.historicalSnapshots, 1);
 });
 
 test('pressure, balanced and disciplined profiles produce distinguishable outcomes', async () => {

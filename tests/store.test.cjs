@@ -1523,8 +1523,9 @@ test('archived values, goals, desires and library entries cannot be edited twice
   store.deleteLibrary(library.id);
   const updatedProject = store.getProject(project.id);
   assert.equal(updatedProject.library.length, 0);
-  assert.equal(updatedProject.study.find(item => item.id === subject.id).library.length, 0);
-  assert.equal(updatedProject.library_ids.includes(library.id), false);
+  const storedProject = JSON.parse(store.exportData()).projects.find(item => item.id === project.id);
+  assert.equal(storedProject.library_ids.includes(library.id), false);
+  assert.equal(storedProject.study[0].library_ids.includes(library.id), false);
 
   const archivedLibrary = store.addLibrary({ title: 'مصدر مؤرشف لا يعدل' });
   store.archiveLibrary(archivedLibrary.id);

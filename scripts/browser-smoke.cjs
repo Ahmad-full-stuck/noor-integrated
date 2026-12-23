@@ -76,7 +76,7 @@ async function waitForServer(url, child, readOutput) {
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto(baseUrl + '/', { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => document.body.classList.contains('noor-app-ready'), null, { timeout: 10000 });
+      await page.waitForFunction(() => document.body.classList.contains('noor-unlocked') && window.NOOR_APP_READY === true, null, { timeout: 10000 });
       const meta = await page.locator('meta[name="viewport"]').getAttribute('content');
       assert.match(meta || '', /viewport-fit=cover/, 'viewport must respect device safe areas');
 

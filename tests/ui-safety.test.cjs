@@ -230,7 +230,7 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
 
   assert.match(indexSource, /data-page="simulation"/);
   assert.match(indexSource, /css\/simulation\.css\?v=1/);
-  assert.match(lockSource, /js\/app\.js\?v=24/);
+  assert.match(lockSource, /js\/app\.js\?v=25/);
   assert.match(appSource, /simulation: renderSimulation/);
   assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
   assert.match(appSource, /source: 'noor-simulation-parent'/);

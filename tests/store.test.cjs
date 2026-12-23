@@ -1498,3 +1498,37 @@ test('study subjects validate duration and source links atomically and ignore ar
   store.archiveProject(project.id);
   assert.throws(() => store.toggleStudyTask(project.id, subject.id, originalTask.id), /المشروع غير موجود أو مؤرشف/);
 });
+
+test('archived values, goals, desires and library entries cannot be edited twice; hard delete clears nested links', async () => {
+  const store = await freshStore();
+  const value = store.addValue({ name: 'قيمة قابلة للأرشفة' });
+  store.archiveValue(value.id);
+  assert.throws(() => store.updateValue(value.id, { name: 'تعديل بعد الأرشفة' }), /القيمة غير موجودة أو مؤرشفة/);
+  assert.throws(() => store.archiveValue(value.id), /القيمة غير موجودة أو مؤرشفة/);
+
+  const goal = store.addGoal({ title: 'هدف قابل للأرشفة' });
+  store.archiveGoal(goal.id);
+  assert.throws(() => store.archiveGoal(goal.id), /الهدف غير موجود أو مؤرشف/);
+  assert.throws(() => store.updateGoal(goal.id, { title: 'تعديل بعد الأرشفة' }), /الهدف غير موجود/);
+
+  const desire = store.addDesire({ text: 'رغبة قابلة للأرشفة' });
+  store.archiveDesire(desire.id);
+  assert.throws(() => store.archiveDesire(desire.id), /الرغبة غير موجودة أو مؤرشفة/);
+
+  const library = store.addLibrary({ title: 'مرجع مرتبط' });
+  const project = store.addProject({ name: 'مشروع بمرجع ومادة', type: 'دراسة', library_ids: [library.id] });
+  const subject = store.addStudySubject(project.id, {
+    name: 'مادة مرتبطة', tasks: 'قراءة المرجع', library_ids: [library.id]
+  });
+  store.deleteLibrary(library.id);
+  const updatedProject = store.getProject(project.id);
+  assert.equal(updatedProject.library.length, 0);
+  assert.equal(updatedProject.study.find(item => item.id === subject.id).library.length, 0);
+  assert.equal(updatedProject.library_ids.includes(library.id), false);
+
+  const archivedLibrary = store.addLibrary({ title: 'مصدر مؤرشف لا يعدل' });
+  store.archiveLibrary(archivedLibrary.id);
+  assert.throws(() => store.updateLibrary(archivedLibrary.id, { title: 'تعديل' }), /المصدر غير موجود أو مؤرشف/);
+  assert.throws(() => store.toggleLibraryComplete(archivedLibrary.id), /المصدر غير موجود أو مؤرشف/);
+  assert.throws(() => store.archiveLibrary(archivedLibrary.id), /المصدر غير موجود أو مؤرشف/);
+});

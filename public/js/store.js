@@ -1381,13 +1381,21 @@
     db.values.push(v); save(); return clone(v);
   }
   function updateValue(id, b) {
+    b = b || {};
     var v = find(db.values, id);
-    if (!v) throw new Error('القيمة غير موجودة');
-    if (b.name !== undefined) v.name = String(b.name || '').trim() || v.name;
+    if (!v || v.archived_at) throw new Error('القيمة غير موجودة أو مؤرشفة');
+    var nextName = b.name === undefined ? v.name : String(b.name || '').trim();
+    if (!nextName) throw new Error('اسم القيمة مطلوب');
+    v.name = nextName;
     if (b.notes !== undefined) v.notes = String(b.notes || '');
     save(); return clone(v);
   }
-  function archiveValue(id) { var v = find(db.values, id); if (v) { v.archived_at = now(); save(); } }
+  function archiveValue(id) {
+    var value = find(db.values, id);
+    if (!value || value.archived_at) throw new Error('القيمة غير موجودة أو مؤرشفة');
+    value.archived_at = now();
+    save();
+  }
   function goalOrder(a, b) {
     return num(a.sort, 0) - num(b.sort, 0) ||
       String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
@@ -1524,7 +1532,12 @@
     save();
     return clone(getGoals());
   }
-  function archiveGoal(id) { var g = find(db.goals, id); if (g) { g.archived_at = now(); save(); } }
+  function archiveGoal(id) {
+    var goal = find(db.goals, id);
+    if (!goal || goal.archived_at) throw new Error('الهدف غير موجود أو مؤرشف');
+    goal.archived_at = now();
+    save();
+  }
   function getGoalEvals(goalId) {
     return db.goal_evals.filter(function (e) { return !goalId || String(e.goal_id) === String(goalId); })
       .sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); }).map(clone);
@@ -1701,7 +1714,12 @@
     };
     db.desires.push(d); save(); return clone(d);
   }
-  function archiveDesire(id) { var d = find(db.desires, id); if (d) { d.archived_at = now(); save(); } }
+  function archiveDesire(id) {
+    var desire = find(db.desires, id);
+    if (!desire || desire.archived_at) throw new Error('الرغبة غير موجودة أو مؤرشفة');
+    desire.archived_at = now();
+    save();
+  }
 
   /* ===== التحديات ===== */
   function getChallenges() {
@@ -1940,7 +1958,12 @@
 
   /* ===== المكتبة ===== */
   function getLibrary() { return clone(active(db.library)); }
-  function archiveLibrary(id) { var l = find(db.library, id); if (!l) throw new Error('المصدر غير موجود'); l.archived_at = now(); save(); }
+  function archiveLibrary(id) {
+    var library = find(db.library, id);
+    if (!library || library.archived_at) throw new Error('المصدر غير موجود أو مؤرشف');
+    library.archived_at = now();
+    save();
+  }
   function normalizedLibraryProjectIds(value) {
     if (value == null) return [];
     if (!Array.isArray(value)) throw new Error('قائمة المشاريع المرتبطة بالمصدر غير صالحة');
@@ -1981,9 +2004,12 @@
   function updateLibrary(id, b) {
     b = b || {};
     var l = find(db.library, id);
-    if (!l) throw new Error('العنصر غير موجود');
+    if (!l || l.archived_at) throw new Error('المصدر غير موجود أو مؤرشف');
+    var nextTitle = b.title === undefined ? l.title : String(b.title || '').trim();
+    if (!nextTitle) throw new Error('عنوان المصدر مطلوب');
     var nextProjectIds = b.project_ids === undefined ? null : normalizedLibraryProjectIds(b.project_ids);
-    ['title','kind','tags','notes','link','author','summary','cover','file','file_name','video_url'].forEach(function (k) {
+    l.title = nextTitle;
+    ['kind','tags','notes','link','author','summary','cover','file','file_name','video_url'].forEach(function (k) {
       if (b[k] !== undefined) l[k] = String(b[k] == null ? '' : b[k]);
     });
     if (b.rating !== undefined) l.rating = Math.min(5, Math.max(0, num(b.rating, 0)));
@@ -2000,15 +2026,20 @@
     save(); return clone(l);
   }
   function toggleLibraryComplete(id) {
-    var l = find(db.library, id);
-    if (!l) throw new Error('العنصر غير موجود');
-    l.completed_at = l.completed_at ? null : now();
-    save(); return clone(l);
+    var library = find(db.library, id);
+    if (!library || library.archived_at) throw new Error('المصدر غير موجود أو مؤرشف');
+    library.completed_at = library.completed_at ? null : now();
+    save(); return clone(library);
   }
   function deleteLibrary(id) {
-    db.library = db.library.filter(function (x) { return String(x.id) !== String(id); });
-    db.projects.forEach(function (p) {
-      p.library_ids = (p.library_ids || []).filter(function (x) { return String(x) !== String(id); });
+    var library = find(db.library, id);
+    if (!library) throw new Error('المصدر غير موجود');
+    db.library = db.library.filter(function (item) { return String(item.id) !== String(id); });
+    db.projects.forEach(function (project) {
+      project.library_ids = (project.library_ids || []).filter(function (linkedId) { return String(linkedId) !== String(id); });
+      (project.study || []).forEach(function (subject) {
+        subject.library_ids = (subject.library_ids || []).filter(function (linkedId) { return String(linkedId) !== String(id); });
+      });
     });
     save();
   }

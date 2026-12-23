@@ -142,11 +142,13 @@
     var dateEl = $('#top-date');
     if (dateEl) dateEl.textContent = S.fmtDateAr(S.todayStr());
     var st = S.stats();
-    var persistence = S.sync && S.sync.status ? S.sync.status() : null;
-    if (persistence && persistence.local_ok === false && !persistence.ok) {
-      $('#statusText').textContent = 'تحذير: تعذر حفظ التغييرات على الجهاز أو الخادم';
-    } else {
-      $('#statusText').textContent = 'اليوم: ' + st.today.done + '/' + st.today.total + ' — ' + st.today.pct + '%';
+    if (!global.NOOR_CLOUD_MODE) {
+      var persistence = S.sync && S.sync.status ? S.sync.status() : null;
+      if (persistence && persistence.local_ok === false && !persistence.ok) {
+        $('#statusText').textContent = 'تحذير: تعذر حفظ التغييرات على الجهاز أو الخادم';
+      } else {
+        $('#statusText').textContent = 'اليوم: ' + st.today.done + '/' + st.today.total + ' — ' + st.today.pct + '%';
+      }
     }
   }
   function updateClock() {
@@ -2948,7 +2950,7 @@
       if (state.fabOpen && wrap && !wrap.contains(event.target)) toggleFab();
     });
     /* مربع الحالة: أخضر = البيانات محفوظة في قاعدة البيانات */
-    if (S.sync && S.sync.onChange) S.sync.onChange(function (ok) {
+    if (!global.NOOR_CLOUD_MODE && S.sync && S.sync.onChange) S.sync.onChange(function (ok) {
       var dot = $('#statusDot');
       if (!dot) return;
       var persistence = S.sync.status ? S.sync.status() : { local_ok: true };

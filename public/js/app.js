@@ -1072,7 +1072,7 @@
       var meta = p.type === 'عادة' ? 'عادة متكررة' : (p.type === 'دراسة' ? completed + ' / ' + total + ' مهمة دراسية' : remaining + ' مهمة متبقية');
       var cover = isMedia && safeHttpUrl(p.cover) ? '<div class="pcard-cover"><img src="' + safeHttpUrl(p.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest(\'.pcard-cover\').style.display=\'none\'"></div>' : '';
       var statusClass = p._stage === 'active' ? 'gold' : (p._stage === 'queued' ? 'blue' : 'gray');
-      return '<div class="card pcard' + (p.focused ? ' pcard-focused' : '') + '" style="--box-color:' + safeColor(p.color) + '" onclick="NoorApp.openProjectTasks(' + jsString(p.id) + ')">' +
+      return `<div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${safeColor(p.color)}" onclick="NoorApp.openProjectTasks(${jsString(p.id)})">` +
         cover + '<div class="pcard-top"><div class="item-ic">' + esc(pt.icon) + '</div><div class="item-body"><div class="item-title">' + esc(p.name) + (p.focused ? ' <span class="tag gold">مركّز</span>' : '') + '</div><div class="item-sub">' + esc(p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز') + '</div></div></div>' +
         '<div class="pcard-tags"><span class="chip chip-gray">' + esc(pt.icon) + ' ' + esc(pt.title) + '</span><span class="tag ' + statusClass + '">' + esc(p._stage_label) + '</span>' +
         (startDate ? '<span class="tag gray">' + esc(startDate + (endDate ? ' — ' + endDate : ' — مفتوح')) + '</span>' : '') +

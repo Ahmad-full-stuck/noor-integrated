@@ -1071,12 +1071,17 @@
       var startDate = p.start_date || '', endDate = p.duration > 0 && startDate ? S.addDays(startDate,p.duration-1) : '';
       var meta = p.type === 'عادة' ? 'عادة متكررة' : (p.type === 'دراسة' ? completed + ' / ' + total + ' مهمة دراسية' : remaining + ' مهمة متبقية');
       var cover = isMedia && safeHttpUrl(p.cover) ? '<div class="pcard-cover"><img src="' + safeHttpUrl(p.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest(\'.pcard-cover\').style.display=\'none\'"></div>' : '';
+      var rating = p.rating > 0 ? '<span class="stars" title="' + p.rating + ' من 5">' + libStarsHTML(p.rating) + '</span>' : '';
+      var mediaMeta = (isMedia && (p.author || p.rating > 0)) ? '<div class="pcard-meta">' + (p.author ? '<span class="pcard-author">' + esc(pt.icon) + ' ' + esc(p.author) + '</span>' : '') + rating + '</div>' : '';
+      var weekTag = p.type === 'عادة' ? ('أيام: ' + daysLabel(p.days)) : (startDate ? startDate + (endDate ? ' — ' + endDate : ' — مفتوح') : '');
       var statusClass = p._stage === 'active' ? 'gold' : (p._stage === 'queued' ? 'blue' : 'gray');
       return `<div class="card pcard${p.focused ? ' pcard-focused' : ''}" style="--box-color:${safeColor(p.color)}" onclick="NoorApp.openProjectTasks(${jsString(p.id)})">` +
-        cover + '<div class="pcard-top"><div class="item-ic">' + esc(pt.icon) + '</div><div class="item-body"><div class="item-title">' + esc(p.name) + (p.focused ? ' <span class="tag gold">مركّز</span>' : '') + '</div><div class="item-sub">' + esc(p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز') + '</div></div></div>' +
+        cover + '<div class="pcard-top"><div class="item-ic">' + esc(pt.icon) + '</div><div class="item-body"><div class="item-title">' + esc(p.name) + (p.focused ? ' <span class="tag gold">مركّز</span>' : '') + '</div><div class="item-sub">' + esc(p.notes || (g ? 'هدف: ' + g.title : '') || 'مشروع تركيز') + '</div>' + mediaMeta + '</div></div>' +
         '<div class="pcard-tags"><span class="chip chip-gray">' + esc(pt.icon) + ' ' + esc(pt.title) + '</span><span class="tag ' + statusClass + '">' + esc(p._stage_label) + '</span>' +
-        (startDate ? '<span class="tag gray">' + esc(startDate + (endDate ? ' — ' + endDate : ' — مفتوح')) + '</span>' : '') +
-        '<span class="tag gray">' + esc(meta) + '</span><span class="muted">' + focus + ' د تركيز هذا الأسبوع</span></div>' +
+        (weekTag ? '<span class="tag gray">' + esc(weekTag) + '</span>' : '') +
+        '<span class="tag gray">' + esc(meta) + '</span>' + ((p.library && p.library.length) ? '<span class="tag blue">📎 ' + p.library.length + ' مصدر</span>' : '') +
+        (safeHttpUrl(p.link) ? '<a class="tag blue" href="' + safeHttpUrl(p.link) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">🔗 رابط</a>' : '') +
+        '<span class="muted">' + focus + ' د تركيز هذا الأسبوع</span></div>' +
         (total ? '<div class="pcard-progress"><div class="pcard-progress-head"><span>إنجاز المهام</span><strong>' + completed + ' / ' + total + ' · ' + progress + '%</strong></div><div class="pcard-progress-track"><span style="width:' + progress + '%"></span></div></div>' : '') +
         '<div class="pcard-actions"><button class="btn btn-xs btn-ghost" onclick="event.stopPropagation();NoorApp.toggleProjectComplete(' + jsString(p.id) + ')">✓ إنجاز</button>' +
         (p.type === 'دراسة' ? '<button class="btn btn-xs btn-ghost" onclick="event.stopPropagation();NoorApp.openProjectMaterials(' + jsString(p.id) + ')">📚 المواد</button>' : '') +

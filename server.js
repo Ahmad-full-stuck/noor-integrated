@@ -132,8 +132,12 @@ function currentSnapshotRevision() {
     const raw = getKV('snapshot_meta');
     if (raw) meta = JSON.parse(raw);
   } catch (_) {}
-  const stored = Number(meta && meta.revision);
-  if (Number.isSafeInteger(stored) && stored >= 0) return stored;
+  const storedValue = meta && meta.revision;
+  if (storedValue !== undefined && storedValue !== null &&
+      (typeof storedValue === 'number' || (typeof storedValue === 'string' && /^(0|[1-9]\\d*)$/.test(storedValue)))) {
+    const stored = Number(storedValue);
+    if (Number.isSafeInteger(stored) && stored >= 0) return stored;
+  }
   const history = db.prepare('SELECT COALESCE(MAX(id), 0) AS revision FROM snapshot_history').get();
   const fallback = Number(history && history.revision);
   return Number.isSafeInteger(fallback) && fallback >= 0 ? fallback : 0;
@@ -208,6 +212,7 @@ async function handleApi(req, res, url) {
       const raw = getKV('snapshot_meta');
       if (raw) meta = JSON.parse(raw);
     } catch (_) { meta = { exists: false }; }
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) meta = { exists: false };
     meta.exists = !!getKV('snapshot_latest');
     meta.revision = currentSnapshotRevision();
     meta.db_ok = !!db.prepare('SELECT 1 AS ok').get();

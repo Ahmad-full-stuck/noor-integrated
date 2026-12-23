@@ -8,6 +8,7 @@ const path = require('node:path');
 const net = require('node:net');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 
@@ -154,6 +155,15 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
     assert.equal(restored.status, 200);
     assert.equal(restored.headers.get('x-noor-revision'), '1');
     assert.deepEqual(await restored.json(), snapshot);
+
+    /* An old or damaged metadata row must not reset a durable save revision to zero. */
+    const metadataDb = new DatabaseSync(databasePath);
+    metadataDb.prepare('UPDATE settings SET value = ? WHERE key = ?').run('null', 'snapshot_meta');
+    metadataDb.close();
+    const recoveredInfoResponse = await fetch(base + '/api/sync/info', { headers: { 'X-Noor-Client': '1' } });
+    const recoveredInfo = await recoveredInfoResponse.json();
+    assert.equal(recoveredInfo.exists, true);
+    assert.equal(recoveredInfo.revision, 1);
 
     const staleSnapshot = JSON.parse(JSON.stringify(snapshot));
     staleSnapshot.data.tasks[0].title = 'كتابة قديمة يجب ألا تستبدل النسخة';

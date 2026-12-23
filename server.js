@@ -131,6 +131,54 @@ function countsOf(data) {
   Object.keys(data).forEach((k) => { if (Array.isArray(data[k])) out[k] = data[k].length; });
   return out;
 }
+function isAllowedRequestHost(req) {
+  const rawHost = String(req.headers.host || '').trim();
+  if (!rawHost) return false;
+  try {
+    const parsed = new URL('http://' + rawHost);
+    const rawHostname = parsed.hostname.toLowerCase();
+    const hostname = rawHostname.startsWith('[') && rawHostname.endsWith(']')
+      ? rawHostname.slice(1, -1) : rawHostname;
+    const declaredPort = Number(parsed.port || 80);
+    const socketPort = Number(req.socket && req.socket.localPort || PORT);
+    return LOOPBACK_HOSTS.has(hostname) && declaredPort === socketPort &&
+      !parsed.username && !parsed.password && parsed.pathname === '/' &&
+      !parsed.search && !parsed.hash;
+  } catch (_) { return false; }
+}
+const SNAPSHOT_COLLECTIONS = new Set([
+  'tasks', 'projects', 'project_tasks', 'values', 'goals', 'goal_evals',
+  'habits', 'habit_occ', 'barrier_hosts', 'barrier_tasks', 'sessions',
+  'desires', 'challenges', 'experiences', 'rest_tasks', 'snapshots',
+  'journal', 'library', 'captures'
+]);
+function isRecord(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function isValidSnapshotData(data) {
+  if (!isRecord(data) || !isRecord(data.settings)) return false;
+  for (const key of SNAPSHOT_COLLECTIONS) {
+    if (data[key] === undefined) continue;
+    if (!Array.isArray(data[key]) || data[key].some(item => !isRecord(item))) return false;
+  }
+  for (const task of data.tasks || []) {
+    if (task.subs !== undefined && !Array.isArray(task.subs)) return false;
+  }
+  for (const project of data.projects || []) {
+    if (project.study !== undefined && !Array.isArray(project.study)) return false;
+    if (project.library_ids !== undefined && !Array.isArray(project.library_ids)) return false;
+    for (const subject of project.study || []) {
+      if (!isRecord(subject)) return false;
+      if (subject.tasks !== undefined && !Array.isArray(subject.tasks)) return false;
+      if (subject.library_ids !== undefined && !Array.isArray(subject.library_ids)) return false;
+    }
+  }
+  for (const task of data.project_tasks || []) {
+    if (task.subtasks !== undefined && !Array.isArray(task.subtasks)) return false;
+    if (task.sources !== undefined && !Array.isArray(task.sources)) return false;
+  }
+  return true;
+}
 
 /* ===== واجهة البرمجة ===== */
 async function handleApi(req, res, url) {
@@ -142,6 +190,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && pathname === '/api/sync/info') {
+    if (req.headers['x-noor-client'] !== '1') return sendJSON(res, 403, { error: 'طلب واجهة غير معرّف' });
     let meta = { exists: false };
     try {
       const raw = getKV('snapshot_meta');
@@ -154,6 +203,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && pathname === '/api/sync') {
+    if (req.headers['x-noor-client'] !== '1') return sendJSON(res, 403, { error: 'طلب واجهة غير معرّف' });
     const raw = getKV('snapshot_latest');
     if (!raw) return sendJSON(res, 404, { error: 'لا توجد بيانات محفوظة بعد' });
     res.writeHead(200, responseHeaders({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }));
@@ -170,9 +220,8 @@ async function handleApi(req, res, url) {
     let body;
     try { body = JSON.parse(buf.toString('utf8')); }
     catch (e) { return sendJSON(res, 400, { error: 'JSON غير صالح' }); }
-    if (!body || body.app !== 'noor' || !body.data || typeof body.data !== 'object' ||
-        !body.data.settings || typeof body.data.settings !== 'object') {
-      return sendJSON(res, 400, { error: 'لقطة غير صالحة' });
+    if (!body || body.app !== 'noor' || !isValidSnapshotData(body.data)) {
+      return sendJSON(res, 400, { error: 'بنية لقطة البيانات غير صالحة' });
     }
     const savedAt = new Date().toISOString();
     const json = JSON.stringify(body);
@@ -262,6 +311,7 @@ const server = http.createServer((req, res) => {
   let url;
   try { url = new URL(req.url, 'http://localhost'); }
   catch (_) { return sendJSON(res, 400, { error: 'مسار الطلب غير صالح' }); }
+  if (!isAllowedRequestHost(req)) return sendJSON(res, 403, { error: 'المضيف غير مسموح' });
   if (url.pathname.startsWith('/api/')) {
     handleApi(req, res, url).catch((e) => sendJSON(res, 500, { error: String((e && e.message) || e) }));
     return;

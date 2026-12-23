@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
+const http = require('node:http');
 const { spawn } = require('node:child_process');
 
 const serverPath = path.join(__dirname, '..', 'server.js');
@@ -59,6 +60,15 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
   try {
     const health = await waitForServer(child, base + '/api/health');
     assert.deepEqual(await health.json(), { ok: true, db: 'connected' });
+    const attackerHostStatus = await new Promise((resolve, reject) => {
+      const request = http.request({
+        hostname: '127.0.0.1', port, path: '/api/health', method: 'GET',
+        headers: { Host: 'attacker.example' }
+      }, response => { response.resume(); resolve(response.statusCode); });
+      request.on('error', reject);
+      request.end();
+    });
+    assert.equal(attackerHostStatus, 403, 'DNS-rebinding Host values must be rejected');
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(health.headers.get('x-frame-options'), 'DENY');
     assert.equal(health.headers.get('referrer-policy'), 'same-origin');
@@ -75,8 +85,12 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
     assert.equal(headPage.status, 200);
     assert.equal(await headPage.text(), '');
 
-    const missing = await fetch(base + '/api/sync');
+    const unmarkedRead = await fetch(base + '/api/sync');
+    assert.equal(unmarkedRead.status, 403);
+    const missing = await fetch(base + '/api/sync', { headers: { 'X-Noor-Client': '1' } });
     assert.equal(missing.status, 404);
+    const unmarkedInfo = await fetch(base + '/api/sync/info');
+    assert.equal(unmarkedInfo.status, 403);
 
     const unauthorized = await fetch(base + '/api/sync', {
       method: 'POST',
@@ -98,6 +112,12 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
       body: JSON.stringify({ app: 'other', data: {} })
     });
     assert.equal(invalidSnapshot.status, 400);
+    const malformedCollections = await fetch(base + '/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      body: JSON.stringify({ app: 'noor', data: { settings: {}, tasks: { invalid: true } } })
+    });
+    assert.equal(malformedCollections.status, 400);
 
     const snapshot = {
       app: 'noor',
@@ -120,11 +140,11 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
     assert.equal(writeResult.counts.tasks, 1);
     assert.equal(writeResult.counts.projects, 0);
 
-    const restored = await fetch(base + '/api/sync');
+    const restored = await fetch(base + '/api/sync', { headers: { 'X-Noor-Client': '1' } });
     assert.equal(restored.status, 200);
     assert.deepEqual(await restored.json(), snapshot);
 
-    const infoResponse = await fetch(base + '/api/sync/info');
+    const infoResponse = await fetch(base + '/api/sync/info', { headers: { 'X-Noor-Client': '1' } });
     const info = await infoResponse.json();
     assert.equal(info.exists, true);
     assert.equal(info.db_ok, true);

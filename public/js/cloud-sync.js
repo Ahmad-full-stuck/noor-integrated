@@ -43,14 +43,18 @@
     if (dialog && dialog.open) dialog.close();
   }
   async function readRemote() {
-    var infoResponse = await fetch('/api/sync/info', { cache: 'no-store', credentials: 'same-origin' });
+    var infoResponse = await fetch('/api/sync/info', {
+      cache: 'no-store', credentials: 'same-origin', headers: { 'X-Noor-Client': '1' }
+    });
     if (!infoResponse.ok) {
       var e = new Error(infoResponse.status === 401 ? 'انتهت جلسة الدخول. افتح الخزنة مجدداً.' : 'تعذر قراءة حالة المزامنة.');
       e.status = infoResponse.status; throw e;
     }
     var info = await infoResponse.json();
     if (!info || !info.exists) return { info: info || {}, envelope: null, snapshot: null, revision: Number(info && info.revision || 0) };
-    var response = await fetch('/api/sync', { cache: 'no-store', credentials: 'same-origin' });
+    var response = await fetch('/api/sync', {
+      cache: 'no-store', credentials: 'same-origin', headers: { 'X-Noor-Client': '1' }
+    });
     if (!response.ok) throw new Error('تعذر تحميل النسخة المشفّرة من الخادم.');
     var envelope = await response.json();
     var snapshot = await security.decryptPayload(envelope);

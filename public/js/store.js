@@ -316,12 +316,12 @@
   function pullFromServer() {
     if (!apiAvailable()) return Promise.resolve(false);
     /* نسأل أولاً هل توجد لقطة محفوظة حتى لا يظهر خطأ 404 في الطرفية عند أول تشغيل */
-    return global.fetch('/api/sync/info', { cache: 'no-store' }).then(function (r) {
+    return global.fetch('/api/sync/info', { cache: 'no-store', headers: { 'X-Noor-Client': '1' } }).then(function (r) {
       if (!r.ok) throw new Error('sync-status-' + r.status);
       return r.json();
     }).then(function (info) {
       if (!info || !info.exists) return null;
-      return global.fetch('/api/sync', { cache: 'no-store' }).then(function (r) {
+      return global.fetch('/api/sync', { cache: 'no-store', headers: { 'X-Noor-Client': '1' } }).then(function (r) {
         if (r.status === 404) return null;
         if (!r.ok) throw new Error('sync-status-' + r.status);
         return r.json();

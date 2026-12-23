@@ -235,7 +235,7 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
 
   assert.match(indexSource, /data-page="simulation"/);
   assert.match(indexSource, /css\/simulation\.css\?v=1/);
-  assert.match(lockSource, /js\/app\.js\?v=32/);
+  assert.match(lockSource, /js\/app\.js\?v=33/);
   assert.match(indexSource, /js\/lock\.js\?v=11/);
   assert.match(appSource, /simulation: renderSimulation/);
   assert.match(appSource, /setAttribute\('sandbox', 'allow-scripts'\)/);
@@ -269,6 +269,6 @@ test('settings expose the no-rest-day option inside the actual rest-day selector
 });
 
 test('local Node sync conflicts are visible rather than reported as ordinary offline status', () => {
-  assert.match(appSource, /persistence\\.conflict/);
+  assert.match(appSource, /persistence\.conflict/);
   assert.ok(appSource.includes('تعارض مزامنة: توجد نسخة أحدث على الخادم'));
 });

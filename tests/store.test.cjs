@@ -1285,6 +1285,11 @@ test('archiving a daily journal entry reopens the journal task until an active e
   assert.ok(afterArchive);
   assert.equal(afterArchive.done, false);
 
+  store.restoreArchived('تدوينة', entry.id);
+  assert.equal(store.daily().tasks.find(item => item.source === 'journal').done, true);
+  store.archiveJournal(entry.id);
+  assert.equal(store.daily().tasks.find(item => item.source === 'journal').done, false);
+
   const second = store.addJournal({ body: 'سجل اليوم بعد التعديل' });
   const afterNewEntry = store.daily().tasks.find(item => item.source === 'journal');
   assert.equal(afterNewEntry.done, true);
@@ -1342,4 +1347,47 @@ test('project and library source links remain reciprocal and reject invalid upda
   store.updateProject(project.id, { library_ids: [] });
   assert.equal(store.getProject(project.id).library.length, 0);
   assert.equal(store.getLibrary().find(item => item.id === library.id).project_ids.length, 0);
+});
+
+test('goal updates reject blank titles, unsupported schedules and invalid week fields atomically', async () => {
+  const store = await freshStore();
+  const goal = store.addGoal({ title: 'هدف ثابت', schedule_mode: 'duration', duration_days: 14 });
+  assert.throws(() => store.updateGoal(goal.id, { title: '   ' }), /عنوان الهدف/);
+  assert.throws(() => store.updateGoal(goal.id, { title: 'عنوان لا يحفظ', schedule_mode: 'automatic' }), /طريقة توزيع الهدف/);
+  assert.throws(() => store.updateGoal(goal.id, { title: 'عنوان لا يحفظ', week: 0 }), /مدة الهدف/);
+  assert.throws(() => store.updateGoal(goal.id, { title: 'عنوان لا يحفظ', weeks: 1.5 }), /مدة الهدف/);
+  const unchanged = store.getGoals().find(item => item.id === goal.id);
+  assert.equal(unchanged.title, 'هدف ثابت');
+  assert.equal(unchanged.schedule_mode, 'duration');
+  assert.equal(unchanged.duration_days, 14);
+});
+
+test('archived challenges cannot be changed or toggled and invalid updates are atomic', async () => {
+  const store = await freshStore();
+  const task = store.addTask({ title: 'مهمة ترتبط بالتحدي' });
+  const challenge = store.addChallenge({ title: 'تحدٍ صالح', task_id: task.id, days: 5 });
+  assert.throws(() => store.updateChallenge(challenge.id, { title: '   ' }), /عنوان التحدي/);
+  assert.equal(store.getChallenges().find(item => item.id === challenge.id).title, 'تحدٍ صالح');
+  store.archiveChallenge(challenge.id);
+  assert.throws(() => store.toggleChallenge(challenge.id, true), /التحدي غير موجود أو مؤرشف/);
+  assert.throws(() => store.updateChallenge(challenge.id, { title: 'تعديل' }), /التحدي غير موجود/);
+  assert.throws(() => store.archiveChallenge(challenge.id), /التحدي غير موجود أو مؤرشف/);
+});
+
+test('sessions reject invalid dates, modes, durations and missing references before creating records', async () => {
+  const store = await freshStore();
+  assert.throws(() => store.addSession({ date: '2027-02-30', mode: 'pomodoro', actual_seconds: 60 }), /تاريخ الجلسة/);
+  assert.throws(() => store.addSession({ mode: 'unknown', actual_seconds: 60 }), /نوع الجلسة/);
+  assert.throws(() => store.addSession({ mode: 'pomodoro', actual_seconds: -1 }), /مدة الجلسة الفعلية/);
+  assert.throws(() => store.addSession({ mode: 'pomodoro', actual_seconds: 60, planned_seconds: 'bad' }), /مدة الجلسة المخططة/);
+  assert.throws(() => store.addSession({ mode: 'pomodoro', actual_seconds: 60, project_id: 'missing-project' }), /المشروع المرتبط بالجلسة/);
+  assert.throws(() => store.addSession({ mode: 'pomodoro', actual_seconds: 60, task_id: 'missing-task' }), /المهمة المرتبطة بالجلسة/);
+  assert.equal(store.getSessions(100).length, 0);
+
+  const task = store.addTask({ title: 'مهمة الجلسة' });
+  const session = store.addSession({ date: store.todayStr(), mode: 'countdown', actual_seconds: 95, task_id: task.id, completed: false });
+  assert.equal(session.actual_seconds, 95);
+  assert.equal(session.planned_seconds, 95);
+  assert.equal(session.completed, 0);
+  assert.equal(store.getSessions(10)[0].task_id, task.id);
 });

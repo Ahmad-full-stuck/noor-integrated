@@ -1411,7 +1411,10 @@
       var linkedValue = find(db.values, b.value_id);
       if (!linkedValue || linkedValue.archived_at) throw new Error('القيمة المرتبطة بالهدف غير موجودة أو مؤرشفة');
     }
-    var scheduleMode = b.schedule_mode === 'duration' ? 'duration' : 'range';
+    var scheduleMode = b.schedule_mode === undefined
+      ? 'range' : checkedChoice(b.schedule_mode, ['duration', 'range'], 'طريقة توزيع الهدف', 'range');
+    var goalWeek = b.week === undefined ? 1 : checkedGoalDuration(b.week);
+    var goalWeeks = b.weeks === undefined ? 1 : checkedGoalDuration(b.weeks);
     var start = scheduleMode === 'duration'
       ? (validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr())
       : String(b.start_date || todayStr()).slice(0, 10);
@@ -1428,7 +1431,7 @@
       why: String(b.why || ''), measure: String(b.measure || ''),
       schedule_mode: scheduleMode, duration_days: duration, sort: nextGoalSort(),
       start_date: start, end_date: end,
-      week: num(b.week, 1), duration: b.duration || 'days', weeks: num(b.weeks, 1),
+      week: goalWeek, duration: b.duration || 'days', weeks: goalWeeks,
       created_at: now(), archived_at: null
     };
     db.goals.push(g);
@@ -1443,8 +1446,13 @@
       var linkedValue = find(db.values, b.value_id);
       if (!linkedValue || linkedValue.archived_at) throw new Error('القيمة المرتبطة بالهدف غير موجودة أو مؤرشفة');
     }
-    var scheduleMode = b.schedule_mode === 'duration' || b.schedule_mode === 'range'
-      ? b.schedule_mode : (g.schedule_mode || 'range');
+    var nextTitle = b.title === undefined ? null : String(b.title || '').trim();
+    if (nextTitle !== null && !nextTitle) throw new Error('عنوان الهدف مطلوب');
+    var scheduleMode = b.schedule_mode === undefined
+      ? (g.schedule_mode || 'range')
+      : checkedChoice(b.schedule_mode, ['duration', 'range'], 'طريقة توزيع الهدف', 'range');
+    var nextWeek = b.week === undefined ? null : checkedGoalDuration(b.week);
+    var nextWeeks = b.weeks === undefined ? null : checkedGoalDuration(b.weeks);
     var start = b.start_date !== undefined ? String(b.start_date) : String(g.start_date || todayStr());
     if (!validDateString(start)) throw new Error('تاريخ بداية الهدف غير صالح');
     var duration, end;
@@ -1456,14 +1464,15 @@
       end = b.end_date !== undefined ? String(b.end_date) : String(g.end_date || addDays(start, (g.duration_days || 7) - 1));
       duration = validateGoalRange(start, end);
     }
-    ['title','why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
+    if (nextTitle !== null) g.title = nextTitle;
+    ['why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
     g.schedule_mode = scheduleMode;
     g.duration_days = duration;
     g.start_date = start;
     g.end_date = end;
     if (b.value_id !== undefined) g.value_id = b.value_id ? String(b.value_id) : null;
-    if (b.week !== undefined) g.week = num(b.week, 1);
-    if (b.weeks !== undefined) g.weeks = num(b.weeks, 1);
+    if (nextWeek !== null) g.week = nextWeek;
+    if (nextWeeks !== null) g.weeks = nextWeeks;
     if (scheduleMode === 'duration') reflowDurationGoals();
     save(); return clone(g);
   }
@@ -1583,25 +1592,41 @@
   /* ===== المؤقت والجلسات ===== */
   function addSession(b) {
     b = b || {};
+    var sessionDate = String(b.date || todayStr());
+    if (!validDateString(sessionDate)) throw new Error('تاريخ الجلسة غير صالح');
+    var sessionMode = checkedChoice(b.mode, ['pomodoro', 'ninety', 'countdown', 'alarm', 'short', 'long'], 'نوع الجلسة', 'pomodoro');
     var actualSeconds = b.actual_seconds !== undefined
-      ? Math.max(0, num(b.actual_seconds, 0))
-      : Math.max(0, num(b.minutes, 0) * 60);
+      ? Number(b.actual_seconds)
+      : (b.minutes !== undefined ? Number(b.minutes) * 60 : 0);
+    if (!Number.isFinite(actualSeconds) || actualSeconds < 0) throw new Error('مدة الجلسة الفعلية غير صالحة');
     var plannedSeconds = b.planned_seconds !== undefined
-      ? Math.max(0, num(b.planned_seconds, 0))
-      : Math.max(0, num(b.planned, b.minutes) * 60);
+      ? Number(b.planned_seconds)
+      : (b.planned !== undefined ? Number(b.planned) * 60 : actualSeconds);
+    if (!Number.isFinite(plannedSeconds) || plannedSeconds < 0) throw new Error('مدة الجلسة المخططة غير صالحة');
+    var projectId = b.project_id ? String(b.project_id) : null;
+    if (projectId && !find(db.projects, projectId)) throw new Error('المشروع المرتبط بالجلسة غير موجود');
+    var taskId = b.task_id ? String(b.task_id) : null;
+    if (taskId && !find(db.tasks, taskId)) throw new Error('المهمة المرتبطة بالجلسة غير موجودة');
+    var completed = 1;
+    if (b.completed !== undefined) {
+      if (b.completed === true || b.completed === 1 || b.completed === '1') completed = 1;
+      else if (b.completed === false || b.completed === 0 || b.completed === '0') completed = 0;
+      else throw new Error('حالة إكمال الجلسة غير صالحة');
+    }
     var s = {
-      id: uid(), date: b.date || todayStr(), mode: b.mode || 'pomodoro',
+      id: uid(), date: sessionDate, mode: sessionMode,
       minutes: actualSeconds / 60, planned: plannedSeconds / 60,
       actual_seconds: actualSeconds, planned_seconds: plannedSeconds,
-      project_id: b.project_id ? String(b.project_id) : null,
-      task_id: b.task_id ? String(b.task_id) : null,
-      title: String(b.title || ''), completed: b.completed === undefined ? 1 : (b.completed ? 1 : 0),
+      project_id: projectId, task_id: taskId,
+      title: String(b.title || ''), completed: completed,
       created_at: now()
     };
     db.sessions.push(s); save(); return clone(s);
   }
   function getSessions(limit) {
-    return db.sessions.slice().sort(function (a, b) { return b.created_at.localeCompare(a.created_at); })
+    return db.sessions.slice().sort(function (a, b) {
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    })
       .slice(0, limit || 50).map(function (s) {
         var minutes = num(s.minutes, 0);
         var planned = num(s.planned, minutes);
@@ -1710,6 +1735,8 @@
     if (b.task_id && !validChallengeTaskReference(b.task_id)) {
       throw new Error('المهمة المرتبطة بالتحدي غير موجودة أو مؤرشفة');
     }
+    var nextTitle = b.title === undefined ? null : String(b.title || '').trim();
+    if (nextTitle !== null && !nextTitle) throw new Error('عنوان التحدي مطلوب');
     var nextDays = b.days === undefined ? c.days : Number(b.days);
     if (!Number.isInteger(nextDays) || nextDays < 1 || nextDays > 36525) {
       throw new Error('مدة التحدي يجب أن تكون عدداً صحيحاً بين يوم واحد و100 سنة');
@@ -1718,7 +1745,7 @@
     if (!validDateString(c.start || todayStr()) || !validDateString(nextEnd) || nextEnd < c.start) {
       throw new Error('نطاق تاريخ التحدي غير صالح');
     }
-    if (b.title !== undefined) c.title = String(b.title || '').trim() || c.title;
+    if (nextTitle !== null) c.title = nextTitle;
     if (b.task_title !== undefined) c.task_title = String(b.task_title || '');
     if (b.task_id !== undefined) c.task_id = b.task_id ? String(b.task_id) : null;
     if (b.days !== undefined) {
@@ -1729,10 +1756,17 @@
   }
   function toggleChallenge(id, done) {
     var c = find(db.challenges, id);
-    if (!c) throw new Error('التحدي غير موجود');
-    c.done_at = done ? now() : null; save(); return clone(c);
+    if (!c || c.archived_at) throw new Error('التحدي غير موجود أو مؤرشف');
+    if (typeof done !== 'boolean') throw new Error('حالة التحدي غير صالحة');
+    c.done_at = done ? now() : null;
+    save(); return clone(c);
   }
-  function archiveChallenge(id) { var c = find(db.challenges, id); if (c) { c.archived_at = now(); save(); } }
+  function archiveChallenge(id) {
+    var c = find(db.challenges, id);
+    if (!c || c.archived_at) throw new Error('التحدي غير موجود أو مؤرشف');
+    c.archived_at = now();
+    save();
+  }
 
   /* ===== التجارب والتصنيفات ===== */
   function getExperiences(category, goalId) {
@@ -2292,6 +2326,7 @@
       }
     }
     item.archived_at = null;
+    if (type === 'تدوينة' && item.type === 'يومية') syncJournalTaskForDate(item.date, false);
     if (type === 'مهمة مشروع') {
       delete item.archived_with_project;
       db.tasks.forEach(function (task) {

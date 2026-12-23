@@ -21,7 +21,8 @@ function createStore(DateCtor = Date, initialState = null, options = {}) {
       getItem(key) { return values.has(key) ? values.get(key) : null; },
       setItem(key, value) { values.set(key, String(value)); }
     },
-    location: { protocol: 'file:' },
+    location: options.location || { protocol: 'file:' },
+    fetch: options.fetch,
     addEventListener() {}
   };
   const context = vm.createContext({
@@ -920,4 +921,36 @@ test('task, journal and project date inputs reject impossible calendar dates', a
 
   assert.throws(() => store.addJournal({ body: 'تدوينة بتاريخ مستحيل', date: '2027-02-30' }), /تاريخ التدوينة غير صالح/);
   assert.throws(() => store.addProject({ name: 'مشروع بتاريخ مستحيل', start_date: '2027-02-30' }), /تاريخ بداية المشروع غير صالح/);
+});
+
+test('a malformed newer server snapshot cannot replace valid local data', async () => {
+  const local = {
+    version: 3,
+    settings: { plan_start: '2026-01-01' },
+    tasks: [{ id: 'local-safe-task', title: 'المهمة المحلية السليمة', date: '2026-01-02', source: 'manual', done: 0 }],
+    updated_at: '2026-01-02T00:00:00.000Z'
+  };
+  const fetch = async url => {
+    if (url === '/api/sync/info') {
+      return { ok: true, status: 200, json: async () => ({ exists: true }) };
+    }
+    if (url === '/api/sync') {
+      return {
+        ok: true, status: 200,
+        json: async () => ({
+          app: 'noor', version: 3, exported_at: '2099-01-01T00:00:00.000Z',
+          data: { settings: { plan_start: '2099-01-01' }, tasks: { damaged: true }, updated_at: '2099-01-01T00:00:00.000Z' }
+        })
+      };
+    }
+    throw new Error('Unexpected request: ' + url);
+  };
+
+  const store = createStore(Date, local, { location: { protocol: 'http:' }, fetch });
+  await store.ready;
+  const saved = store.dump().data;
+  assert.ok(Array.isArray(saved.tasks));
+  assert.equal(saved.tasks.length, 1);
+  assert.equal(saved.tasks[0].id, 'local-safe-task');
+  assert.equal(saved.settings.plan_start, '2026-01-01');
 });

@@ -315,8 +315,7 @@
         var remoteTs = String(remoteData.updated_at || remote.exported_at || '');
         var localTs = String(db.updated_at || '');
         if (!localHas || !localTs || remoteTs >= localTs) {
-          db = remoteData;
-          backfill();
+          replaceDatabase(clone(remoteData), true);
           persistLocal();
           syncState.ok = true;
           syncState.saved_at = remote.exported_at || null;

@@ -1436,10 +1436,15 @@
         return { id: previous.id || uid(), title: title, done: !!previous.done };
       });
   }
+  function assertActiveStudyProject(projectId) {
+    var project = find(db.projects, projectId);
+    if (!project || project.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    if (project.type !== 'دراسة') throw new Error('يجب أن يكون المشروع من نوع دراسة');
+    return project;
+  }
   function addStudySubject(projectId, b) {
     b = b || {};
-    var p = find(db.projects, projectId);
-    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    var p = assertActiveStudyProject(projectId);
     var name = String(b.name || '').trim();
     if (!name) throw new Error('اسم المادة مطلوب');
     var duration = checkedProjectDuration(b.duration);
@@ -1455,8 +1460,7 @@
   }
   function updateStudySubject(projectId, subjectId, b) {
     b = b || {};
-    var p = find(db.projects, projectId);
-    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    var p = assertActiveStudyProject(projectId);
     var subject = (Array.isArray(p.study) ? p.study : []).find(function (x) {
       return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) === String(subjectId);
     });
@@ -1473,16 +1477,18 @@
     save(); return clone(subject);
   }
   function deleteStudySubject(projectId, subjectId) {
-    var p = find(db.projects, projectId);
-    if (!p) return;
+    var p = assertActiveStudyProject(projectId);
+    var subject = (Array.isArray(p.study) ? p.study : []).find(function (x) {
+      return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) === String(subjectId);
+    });
+    if (!subject) throw new Error('المادة غير موجودة');
     p.study = (Array.isArray(p.study) ? p.study : []).filter(function (x) {
       return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) !== String(subjectId);
     });
     save();
   }
   function toggleStudyTask(projectId, subjectId, taskId) {
-    var p = find(db.projects, projectId);
-    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    var p = assertActiveStudyProject(projectId);
     var subject = (Array.isArray(p.study) ? p.study : []).find(function (x) {
       return !!x && typeof x === 'object' && !Array.isArray(x) && String(x.id) === String(subjectId);
     });

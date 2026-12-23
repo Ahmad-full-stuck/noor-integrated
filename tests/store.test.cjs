@@ -1915,3 +1915,20 @@ test('legacy malformed study rows cannot crash project views, statistics or stud
   assert.equal(repaired.tasks.length, 1);
   assert.equal(store.getProject(project.id).study.length, 1);
 });
+
+test('study materials cannot be created or changed outside an active study project', async () => {
+  const store = await freshStore();
+  const ordinary = store.addProject({ name: 'مشروع عام لا يملك مواد' });
+  assert.throws(() => store.addStudySubject(ordinary.id, { name: 'مادة غير مسموحة' }), /من نوع دراسة/);
+  assert.throws(() => store.updateStudySubject(ordinary.id, 'missing', { name: 'مادة' }), /من نوع دراسة/);
+  assert.throws(() => store.deleteStudySubject(ordinary.id, 'missing'), /من نوع دراسة/);
+  assert.throws(() => store.toggleStudyTask(ordinary.id, 'missing', 'missing'), /من نوع دراسة/);
+
+  const study = store.addProject({ name: 'مشروع دراسة نشط', type: 'دراسة' });
+  assert.throws(() => store.deleteStudySubject(study.id, 'missing-subject'), /المادة غير موجودة/);
+  assert.throws(() => store.toggleStudyTask(study.id, 'missing-subject', 'missing-task'), /المادة غير موجودة/);
+
+  const archived = store.addProject({ name: 'مشروع دراسة مؤرشف', type: 'دراسة' });
+  store.archiveProject(archived.id);
+  assert.throws(() => store.addStudySubject(archived.id, { name: 'مادة مخفية' }), /المشروع غير موجود أو مؤرشف/);
+});

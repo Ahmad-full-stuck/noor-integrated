@@ -1900,7 +1900,7 @@
       var safeBase = base.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
       frame.srcdoc = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="' + safeBase + '"></head><body>' +
         '<script src="js/simulation-runtime.js?v=2"><\/script>' +
-        '<script src="js/store.js?v=25"><\/script></body></html>';
+        '<script src="js/store.js?v=26"><\/script></body></html>';
       document.body.appendChild(frame);
     });
   }

@@ -1890,30 +1890,30 @@
           <p class="page-sub">أين أنت الآن — قياس هادئ ليومك وأسبوعك</p>
         </div>
       </div>
-      <div class="lib-hero">
-        <div class="card lib-stat-card lib-stat-total">
-          <span class="lib-stat-num">${st.today.pct}%</span>
-          <span class="lib-stat-label">✅ إنجاز اليوم</span>
+      <div class="lib-hero stats-metrics-grid">
+        <div class="card lib-stat-card stats-metric-card lib-stat-total">
+          <span class="lib-stat-num stats-metric-value">${st.today.pct}%</span>
+          <span class="lib-stat-label stats-metric-label">✅ إنجاز اليوم</span>
           <div class="progress"><div class="progress-fill" style="width:${dayPct}%"></div></div>
-          <span class="count">${st.today.done} من ${st.today.total} مهمة</span>
+          <span class="count stats-metric-footnote">${st.today.done} من ${st.today.total} مهمة</span>
         </div>
-        <div class="card lib-stat-card">
-          <span class="lib-stat-num">${st.streak}</span>
-          <span class="lib-stat-label">🔥 سلسلة الأيام</span>
+        <div class="card lib-stat-card stats-metric-card">
+          <span class="lib-stat-num stats-metric-value">${st.streak}</span>
+          <span class="lib-stat-label stats-metric-label">🔥 سلسلة الأيام</span>
           <div class="progress"><div class="progress-fill" style="width:${Math.min(100, (Number(st.streak) || 0) * 10)}%"></div></div>
-          <span class="count">${st.overdue} مهمة متأخرة</span>
+          <span class="count stats-metric-footnote">${st.overdue} مهمة متأخرة</span>
         </div>
-        <div class="card lib-stat-card">
-          <span class="lib-stat-num">${st.weekMinutes}<small>دقيقة</small></span>
-          <span class="lib-stat-label">⏱ تركيز الأسبوع</span>
+        <div class="card lib-stat-card stats-metric-card">
+          <span class="lib-stat-num stats-metric-value">${st.weekMinutes}<small>دقيقة</small></span>
+          <span class="lib-stat-label stats-metric-label">⏱ تركيز الأسبوع</span>
           <div class="progress"><div class="progress-fill" style="width:${weekPct}%"></div></div>
-          <span class="count">الهدف ${st.weeklyTarget} د · ${weekPct}%</span>
+          <span class="count stats-metric-footnote">الهدف ${st.weeklyTarget} د · ${weekPct}%</span>
         </div>
-        <div class="card lib-stat-card">
-          <span class="lib-stat-num">${st.planDay}</span>
-          <span class="lib-stat-label">📅 يوم النظام</span>
+        <div class="card lib-stat-card stats-metric-card">
+          <span class="lib-stat-num stats-metric-value">${st.planDay}</span>
+          <span class="lib-stat-label stats-metric-label">📅 يوم النظام</span>
           <div class="progress"><div class="progress-fill" style="width:${Math.min(100, (Number(st.challenges) || 0) * 20)}%"></div></div>
-          <span class="count">${st.challenges} تحديات نشطة</span>
+          <span class="count stats-metric-footnote">${st.challenges} تحديات نشطة</span>
         </div>
       </div>
 

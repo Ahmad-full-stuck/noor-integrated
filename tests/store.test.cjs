@@ -1397,7 +1397,7 @@ test('restore and import validate persisted settings with the same limits as the
   const original = store.dump();
   const task = store.addTask({ title: 'حماية البيانات عند استيراد إعداد تالف' });
   const invalid = store.dump();
-  invalid.data.settings.rest_day = 99;
+  invalid.data.settings.rest_day = 98;
   assert.throws(() => store.restore(invalid), /قيمة الإعداد rest_day/);
   assert.equal(store.daily().tasks.some(item => item.id === task.id), true);
 

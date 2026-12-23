@@ -194,3 +194,29 @@ test('secondary text and olive interactive surfaces maintain readable contrast',
   assert.ok(polishSource.includes('width: 36px;\n  height: 36px;\n  min-width: 36px;'));
   assert.ok(polishSource.includes('.goal-order-actions button { width: 40px; height: 40px; min-width: 40px; }'));
 });
+
+
+test('projects view mirrors scheduler sequencing, parallel overrides and current eligibility', () => {
+  assert.ok(appSource.includes("Number(S.getSettings().parallel_projects) === 1"));
+  assert.ok(appSource.includes("p.flow !== 'parallel'"));
+  assert.ok(appSource.includes("stage = 'upcoming'"));
+  assert.ok(appSource.includes("stage = 'expired'"));
+  assert.ok(appSource.includes("p.goal_archived"));
+  assert.ok(appSource.includes("p._stage_label"));
+});
+
+test('project tasks expose metadata, reorder controls and canonical resource links', () => {
+  assert.ok(appSource.includes('function projectTaskMeta(task)'));
+  assert.ok(appSource.includes("task.mode === 'parallel'"));
+  assert.ok(appSource.includes('bindProjectDnD(pid)'));
+  assert.ok(appSource.includes('function moveProjectTask(projectId, taskId, direction)'));
+  assert.ok(appSource.includes('NoorApp.openLibReader('));
+});
+
+test('library search, capture inbox and quick navigation remain reachable', () => {
+  assert.ok(appSource.includes('function searchLibrary(value)'));
+  assert.ok(appSource.includes('id="libSearchInput"'));
+  assert.ok(appSource.includes('function archiveCapture(id)'));
+  assert.ok(appSource.includes('NoorApp.openCaptureList()'));
+  assert.ok(appSource.includes("if (state.fabOpen && wrap && !wrap.contains(event.target)) toggleFab()"));
+});

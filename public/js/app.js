@@ -2811,7 +2811,7 @@
           '<option value="1"' + (Number(s.parallel_projects) === 1 ? ' selected' : '') + '>متزامنة عند الطلب</option></select></div>' +
         '<div class="field"><label>يوم العطلة</label><select class="input" id="s-rest">' + S.WEEKDAYS.map(function (w, i) {
           return '<option value="' + i + '"' + (Number(s.rest_day) === i ? ' selected' : '') + '>' + w + '</option>';
-        }).join('') + '</select></div>' +
+        }).join('') + '<option value="7"' + (Number(s.rest_day) === 7 ? ' selected' : '') + '>دون يوم عطلة</option></select></div>' +
         '<div class="field"><label>بداية دورة كسر الحدود</label><input class="input" type="date" id="s-cycle" value="' + esc(s.cycle_start) + '"></div>' +
         '<div class="field"><label>تكرار كسر الحدود (أيام)</label><input class="input" type="number" min="2" id="s-bcycle" value="' + esc(s.barrier_cycle) + '"></div>' +
         '<div class="field"><label>استراحة قصيرة (د)</label><input class="input" type="number" id="s-short" value="' + esc(s.short_break_min) + '"></div>' +

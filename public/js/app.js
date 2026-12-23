@@ -1325,6 +1325,7 @@
       var p = S.getProject(id);
       if (!p) return;
       /* البوابة: عند الإنجاز أول مرة يُفتح نموذج بسيط (الملخص والتقييم اختياريان) */
+      if (p.auto_completed) { toast('انتهت مدة هذه العادة المحددة ولا يمكن إلغاء اكتمالها من هنا'); return; }
       if (!p.completed_at) { openProjectCompleteModal(id); return; }
       S.setProjectComplete(id, false);
       play('tick');
@@ -1381,26 +1382,62 @@
       if (state.page === 'projects') renderProjects();
     });
   }
-  function bindProjectDnD() {
-    var pid = null, dragId = null;
-    $$('.ptask').forEach(function (card) {
-      card.addEventListener('dragstart', function (e) {
-        pid = card.dataset.pid; dragId = card.dataset.id;
-        e.dataTransfer.setData('text/plain', dragId);
+  function bindProjectDnD(projectId) {
+    var dragId = null;
+    $('.ptask').filter(function (card) {
+      return String(card.dataset.pid) === String(projectId);
+    }).forEach(function (card) {
+      card.addEventListener('dragstart', function (event) {
+        dragId = card.dataset.id;
+        card.classList.add('dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', dragId);
+        }
       });
-      card.addEventListener('dragover', function (e) { e.preventDefault(); card.style.background = '#F0E4D9'; });
-      card.addEventListener('dragleave', function () { card.style.background = ''; });
-      card.addEventListener('drop', function (e) {
-        e.preventDefault(); card.style.background = '';
-        if (!dragId || dragId === card.dataset.id || pid !== card.dataset.pid) return;
-        var cards = Array.prototype.slice.call(card.parentElement.querySelectorAll('.ptask'));
-        var from = cards.findIndex(function (c) { return c.dataset.id === dragId; });
-        var to = cards.findIndex(function (c) { return c.dataset.id === card.dataset.id; });
+      card.addEventListener('dragover', function (event) {
+        event.preventDefault();
+        card.classList.add('drop-target');
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      });
+      card.addEventListener('dragleave', function () { card.classList.remove('drop-target'); });
+      card.addEventListener('dragend', function () {
+        card.classList.remove('dragging');
+        $('.ptask').forEach(function (row) { row.classList.remove('drop-target'); });
+      });
+      card.addEventListener('drop', function (event) {
+        event.preventDefault();
+        card.classList.remove('drop-target');
+        if (!dragId || dragId === card.dataset.id) return;
+        var rows = Array.prototype.slice.call(card.parentElement.querySelectorAll('.ptask'));
+        var from = rows.findIndex(function (row) { return row.dataset.id === dragId; });
+        var to = rows.findIndex(function (row) { return row.dataset.id === card.dataset.id; });
         if (from < 0 || to < 0) return;
-        var moved = cards.splice(from, 1)[0];
-        cards.splice(to, 0, moved);
-        tryFn(function () { S.reorderProjectTasks(pid, cards.map(function (c) { return c.dataset.id; })); renderProjects(); });
+        var moved = rows.splice(from, 1)[0];
+        rows.splice(to, 0, moved);
+        var ids = rows.map(function (row) { return row.dataset.id; });
+        tryFn(function () {
+          S.reorderProjectTasks(projectId, ids);
+          openProjectTasks(projectId);
+          if (state.page === 'projects') renderProjects();
+        });
+        dragId = null;
       });
+    });
+  }
+  function moveProjectTask(projectId, taskId, direction) {
+    var project = S.getProject(projectId);
+    if (!project || !Array.isArray(project.tasks)) return;
+    var ids = project.tasks.map(function (task) { return String(task.id); });
+    var from = ids.indexOf(String(taskId));
+    var to = from + (Number(direction) < 0 ? -1 : 1);
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    var moved = ids.splice(from, 1)[0];
+    ids.splice(to, 0, moved);
+    tryFn(function () {
+      S.reorderProjectTasks(projectId, ids);
+      openProjectTasks(projectId);
+      if (state.page === 'projects') renderProjects();
     });
   }
   function openProject(id) {
@@ -2755,7 +2792,7 @@
     unlinkProjectResource: unlinkProjectResource,
     openStudySubject: openStudySubject, saveStudySubject: saveStudySubject,
     deleteStudySubject: deleteStudySubject, toggleStudyTask: toggleStudyTask,
-    toggleProjectFocus: toggleProjectFocus, openProjectMaterials: openProjectMaterials,
+    toggleProjectFocus: toggleProjectFocus, moveProjectTask: moveProjectTask, openProjectMaterials: openProjectMaterials,
     openProjectCompleteModal: openProjectCompleteModal, submitProjectComplete: submitProjectComplete, setStarPick: setStarPick,
     timerStart: timerStart, timerPause: timerPause, timerReset: timerReset, timerMode: timerMode,
     timerStop: timerStop, timerPrimary: timerPrimary, timerSetMinutes: timerSetMinutes,

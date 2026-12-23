@@ -855,7 +855,10 @@
         notes: p.notes || '', color: p.color || '#B85C38',
         author: p.author || '', rating: num(p.rating, 0), cover: p.cover || '',
         file: p.file || '', file_name: p.file_name || '', video_url: p.video_url || '',
-        completed_at: p.completed_at || null,
+        completed_at: p.completed_at || (p.type === 'عادة' && projectCompleted(p) ? 'completed' : null),
+        auto_completed: !p.completed_at && p.type === 'عادة' && projectCompleted(p),
+        active: !!p.active,
+        goal_archived: !!(p.goal_id && find(db.goals, p.goal_id) && find(db.goals, p.goal_id).archived_at),
         link: p.link || '', summary: p.summary || '', subjects: p.subjects || '',
         study: (p.study || []).map(function (s) {
           return {
@@ -1563,6 +1566,13 @@
     db.captures.push(c); save(); return clone(c);
   }
   function getCaptures() { return clone(active(db.captures).slice().reverse().slice(0, 30)); }
+  function archiveCapture(id) {
+    var capture = find(db.captures, id);
+    if (!capture || capture.archived_at) throw new Error('الالتقاط غير موجود');
+    capture.archived_at = now();
+    save();
+    return clone(capture);
+  }
   function convertCapture(id, destination) {
     var c = find(db.captures, id);
     if (!c) throw new Error('الالتقاط غير موجود');
@@ -2345,7 +2355,7 @@
     getRestTasks: getRestTasks, addRestTask: addRestTask, archiveRestTask: archiveRestTask,
     getJournal: getJournal, addJournal: addJournal, archiveJournal: archiveJournal, deleteJournal: deleteJournal,
     getLibrary: getLibrary, addLibrary: addLibrary, updateLibrary: updateLibrary, toggleLibraryComplete: toggleLibraryComplete, archiveLibrary: archiveLibrary, deleteLibrary: deleteLibrary,
-    addCapture: addCapture, getCaptures: getCaptures, convertCapture: convertCapture,
+    addCapture: addCapture, getCaptures: getCaptures, archiveCapture: archiveCapture, convertCapture: convertCapture,
     stats: stats, getSnapshots: getSnapshots, planDay: planDay,
     reviewTypeForDate: reviewTypeForDate, hasReviewForDate: hasReviewForDate,
     comparison: comparison, compareRanges: compareRanges, goalStats: goalStats, projectStats: projectStats, learningStats: learningStats,

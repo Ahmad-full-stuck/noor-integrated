@@ -163,3 +163,17 @@ test('a pagehide snapshot is preserved when an older in-flight request succeeds,
   assert.equal(h.cached.pending, true);
   assert.equal(h.app.status().pending, true, 'the restored page should queue a follow-up sync');
 });
+
+test('encrypted sync identifies the Noor client on both private read requests', async () => {
+  const h = createHarness();
+  await h.ready();
+  const reads = h.calls.filter(call =>
+    call.url === '/api/sync/info' || (call.url === '/api/sync' && !call.init.method)
+  );
+  assert.equal(reads.length, 2);
+  for (const call of reads) {
+    assert.equal(call.init.headers && call.init.headers['X-Noor-Client'], '1');
+    assert.equal(call.init.cache, 'no-store');
+    assert.equal(call.init.credentials, 'same-origin');
+  }
+});

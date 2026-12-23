@@ -1391,3 +1391,32 @@ test('sessions reject invalid dates, modes, durations and missing references bef
   assert.equal(session.completed, 0);
   assert.equal(store.getSessions(10)[0].task_id, task.id);
 });
+
+test('restore and import validate persisted settings with the same limits as the settings screen', async () => {
+  const store = await freshStore();
+  const original = store.dump();
+  const task = store.addTask({ title: 'حماية البيانات عند استيراد إعداد تالف' });
+  const invalid = store.dump();
+  invalid.data.settings.rest_day = 99;
+  assert.throws(() => store.restore(invalid), /قيمة الإعداد rest_day/);
+  assert.equal(store.daily().tasks.some(item => item.id === task.id), true);
+
+  const invalidThreshold = store.dump();
+  invalidThreshold.data.settings.daily_threshold = -1;
+  assert.throws(() => store.importData(invalidThreshold), /قيمة الإعداد daily_threshold/);
+  assert.equal(store.daily().tasks.some(item => item.id === task.id), true);
+
+  const validStringSettings = store.dump();
+  validStringSettings.data.settings.rest_day = '7';
+  validStringSettings.data.settings.daily_threshold = '65';
+  store.restore(validStringSettings);
+  assert.equal(store.getSettings().rest_day, 7);
+  assert.equal(store.getSettings().daily_threshold, 65);
+
+  const legacyMissingDate = store.dump();
+  delete legacyMissingDate.data.settings.cycle_start;
+  delete legacyMissingDate.data.settings.plan_start;
+  assert.doesNotThrow(() => store.restore(legacyMissingDate));
+  assert.ok(store.getSettings().plan_start);
+  assert.ok(store.getSettings().cycle_start);
+});

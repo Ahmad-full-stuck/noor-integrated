@@ -132,6 +132,14 @@
     if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
       throw new Error('إعدادات النسخة غير صالحة.');
     }
+    /* Reuse the same bounds as the settings screen. Empty legacy dates are
+       left for backfill; non-empty invalid dates and out-of-range values fail. */
+    var settingsToValidate = Object.assign({}, data.settings);
+    ['plan_start', 'cycle_start'].forEach(function (key) {
+      if (settingsToValidate[key] === '' || settingsToValidate[key] == null) delete settingsToValidate[key];
+    });
+    var normalizedSettings = validateSettingsPatch(settingsToValidate);
+    data.settings = Object.assign({}, data.settings, normalizedSettings);
 
     var defaults = fresh();
     Object.keys(defaults).forEach(function (key) {

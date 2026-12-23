@@ -1981,3 +1981,44 @@ test('barrier category and recurrence cycle choices reject unknown values before
   assert.throws(() => store.addBarrierTask(host.id, { title: 'تذكير طويل', reminder: 'x'.repeat(1001) }), /التذكير أطول/);
   assert.equal(store.getBarriers()[0].tasks.length, 0);
 });
+
+
+test('undated goals keep empty dates and can be edited without assigning a duration', async () => {
+  const store = await freshStore();
+  const value = store.addValue({ name: 'قيمة بلا جدول' });
+  const goal = store.addGoal({ title: 'هدف غير مجدول', value_id: value.id, schedule_mode: 'undated' });
+  const view = store.getGoals().find(item => item.id === goal.id);
+  assert.equal(view.schedule_mode, 'undated');
+  assert.equal(view.start_date, '');
+  assert.equal(view.end_date, '');
+  assert.equal(view.duration_days, null);
+  store.updateGoal(goal.id, { title: 'هدف غير مجدول معدل', schedule_mode: 'undated' });
+  const updated = store.getGoals().find(item => item.id === goal.id);
+  assert.equal(updated.title, 'هدف غير مجدول معدل');
+  assert.equal(updated.start_date, '');
+  assert.equal(updated.end_date, '');
+});
+
+test('merge import preserves existing records and safely skips duplicates', async () => {
+  const store = await freshStore();
+  const existingValue = store.addValue({ name: 'الرياضة' });
+  const existingGoal = store.addGoal({ title: 'ملاكمة', value_id: existingValue.id, schedule_mode: 'undated' });
+  store.addTask({ title: 'مهمتي الموجودة' });
+  const packageData = {
+    format: 'noor-merge-v1',
+    values: [
+      { name: 'الرياضة', goals: ['ملاكمة', 'مواي تاي'] },
+      { name: 'الشخصية', goals: ['الثقة والجرأة'] }
+    ]
+  };
+  const first = store.mergeData(packageData);
+  assert.equal(first.values_added, 1);
+  assert.equal(first.goals_added, 2);
+  assert.equal(store.getGoals().some(goal => goal.id === existingGoal.id), true);
+  assert.equal(store.daily().tasks.some(task => task.title === 'مهمتي الموجودة'), true);
+  const second = store.mergeData(packageData);
+  assert.equal(second.values_added, 0);
+  assert.equal(second.goals_added, 0);
+  assert.equal(store.getValues().filter(value => value.name === 'الرياضة').length, 1);
+  assert.equal(store.getGoals().filter(goal => goal.title === 'ملاكمة' && goal.value_id === existingValue.id).length, 1);
+});

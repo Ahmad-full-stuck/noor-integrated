@@ -862,29 +862,34 @@
     return found;
   }
   function addTask(b) {
+    b = b || {};
     var title = String(b.title || '').trim();
     if (!title) throw new Error('عنوان المهمة مطلوب');
     var taskDate = String(b.date || todayStr());
     if (!validDateString(taskDate)) throw new Error('تاريخ المهمة غير صالح');
+    var taskSubsMode = checkedChoice(b.subs_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
     var t = {
       id: uid(), date: taskDate, title: title, desc: String(b.desc || ''),
       project_id: b.project_id ? String(b.project_id) : null,
       source: 'manual', done: 0, carried: 0,
       subs: normalizeSubs(b.subs, [], { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode }),
-      subs_mode: b.subs_mode || 'sequence', subs_source: String(b.subs_source || ''),
+      subs_mode: taskSubsMode, subs_source: String(b.subs_source || ''),
       sort: nextSort(db.tasks.filter(function (x) { return x.date === taskDate; })),
       created_at: now(), archived_at: null
     };
     db.tasks.push(t); save(); return clone(t);
   }
   function updateTask(id, b) {
+    b = b || {};
     var t = find(db.tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    if (!t || t.archived_at) throw new Error('المهمة غير موجودة أو مؤرشفة');
     var nextDate = null;
     if (b.date !== undefined) {
       nextDate = String(b.date || '');
       if (!validDateString(nextDate)) throw new Error('تاريخ المهمة غير صالح');
     }
+    var nextSubsMode = b.subs_mode === undefined ? null
+      : checkedChoice(b.subs_mode, ['sequence', 'parallel'], 'طريقة ترتيب الخطوات الفرعية', 'sequence');
     var parentProjectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     if (b.title !== undefined) t.title = String(b.title || '').trim() || t.title;
     if (b.desc !== undefined) t.desc = String(b.desc || '');
@@ -895,7 +900,7 @@
         { optional: b.optional_subs, source: b.subs_source, mode: b.subs_mode });
       if (parentProjectTask) {
         parentProjectTask.subtasks = nextSubs;
-        if (b.subs_mode !== undefined) parentProjectTask.subtasks_mode = b.subs_mode;
+        if (nextSubsMode !== null) parentProjectTask.subtasks_mode = nextSubsMode;
         if (parentProjectTask.subtasks_required !== false && !requiredSubtasksComplete(nextSubs)) parentProjectTask.completed_at = null;
         db.tasks.forEach(function (row) {
           if (row.source === 'project' && String(row.src_id) === String(parentProjectTask.id)) {
@@ -905,7 +910,7 @@
         });
       } else t.subs = nextSubs;
     }
-    if (b.subs_mode !== undefined) t.subs_mode = b.subs_mode;
+    if (nextSubsMode !== null) t.subs_mode = nextSubsMode;
     if (b.subs_source !== undefined) t.subs_source = String(b.subs_source || '');
     if (parentProjectTask) {
       if (b.title !== undefined) parentProjectTask.title = t.title;

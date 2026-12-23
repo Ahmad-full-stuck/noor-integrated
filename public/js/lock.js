@@ -73,8 +73,8 @@
     document.documentElement.classList.remove('noor-auth-required');
     document.body.classList.add('noor-unlocked', 'noor-local');
     if (lock) lock.hidden = true;
-    await loadScript('js/store.js?v=27');
-    await loadScript('js/app.js?v=37');
+    await loadScript('js/store.js?v=28');
+    await loadScript('js/app.js?v=38');
     global.NOOR_APP_READY = true;
     state.booted = true;
     return true;
@@ -86,14 +86,14 @@
     global.NOOR_CLOUD_MODE = true;
     sec.installEphemeralStorage({ preserveLegacy: true });
     if (lock) lock.classList.add('noor-lock--out');
-    await loadScript('js/store.js?v=27');
+    await loadScript('js/store.js?v=28');
     if (!global.NoorStore) throw new Error('تعذر تحميل قاعدة بيانات نور.');
     await loadScript('js/cloud-sync.js?v=3');
     var loadedSnapshot = await global.NoorStore.ready;
     if (!loadedSnapshot && !(global.NoorStore.hasData && global.NoorStore.hasData())) {
       throw new Error('لم أتمكن من استعادة بيانات الخزنة. لم أفتح مساحة فارغة حتى لا تختلط ببياناتك.');
     }
-    await loadScript('js/app.js?v=37');
+    await loadScript('js/app.js?v=38');
     global.NOOR_APP_READY = true;
     state.booted = true;
     if (lock) { lock.classList.add('noor-lock--out'); lock.hidden = true; }

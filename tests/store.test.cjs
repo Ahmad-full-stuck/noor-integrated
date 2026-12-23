@@ -1006,6 +1006,7 @@ test('archived generated daily occurrences stay hidden for that date and regener
 
   const workdayStore = createStore(ClockDate);
   await workdayStore.ready;
+  workdayStore.setSettings({ rest_day: 0 });
   const project = workdayStore.addProject({ name: 'مشروع أرشفة اليوم', days: '0,1,2,3,4,5,6' });
   const definition = workdayStore.addProjectTask(project.id, { title: 'مهمة تتكرر يومياً', days: '0,1,2,3,4,5,6' });
   const first = workdayStore.daily().tasks.find(item => item.source === 'project' && item.src_id === definition.id);

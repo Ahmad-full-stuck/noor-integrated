@@ -1,6 +1,7 @@
 /* Noor authentication gate — encrypted cloud vault + local Node/file mode. */
 (function () {
   'use strict';
+  var global = window;
   var state = { setup: false, busy: false, booted: false, local: false };
   var loaded = Object.create(null);
   var $ = function (id) { return document.getElementById(id); };

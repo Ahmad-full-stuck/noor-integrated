@@ -159,7 +159,7 @@ test('simulation freezes the requested date before legacy data backfill', async 
 test('simulation crosses leap day and month boundaries without skipping or duplicating dates', async () => {
   const { result } = await runSimulation({ startDate: '2028-02-27', days: 4, profile: 'balanced' });
   assert.deepEqual(
-    result.days.map(day => day.date),
+    Array.from(result.days, day => day.date),
     ['2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01']
   );
   assert.equal(result.summary.issueCount, 0);

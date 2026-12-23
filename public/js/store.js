@@ -869,6 +869,20 @@
     }
     return found;
   }
+  function assertActiveDailyTask(task) {
+    if (!task || task.archived_at) throw new Error('المهمة غير موجودة أو مؤرشفة');
+    if (['project', 'study', 'project_habit'].indexOf(task.source) >= 0) {
+      var owner = find(db.projects, task.project_id);
+      if (!owner || owner.archived_at || owner.active === 0 || owner.active === false) {
+        throw new Error('المشروع المرتبط بالمهمة غير موجود أو غير نشط');
+      }
+      if (task.source === 'project') {
+        var definition = find(db.project_tasks, task.src_id);
+        if (!definition || definition.archived_at) throw new Error('مهمة المشروع مؤرشفة أو غير موجودة');
+      }
+    }
+    return task;
+  }
   function addTask(b) {
     b = b || {};
     var title = String(b.title || '').trim();
@@ -927,8 +941,8 @@
     save(); return clone(t);
   }
   function toggleTask(id, done) {
-    var t = find(db.tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    var t = assertActiveDailyTask(find(db.tasks, id));
+    if (typeof done !== 'boolean') throw new Error('حالة المهمة غير صالحة');
     var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     var requiredTree = projectTask ? projectTask.subtasks : t.subs;
     var subtasksRequired = !projectTask || (projectTask.subtasks_required !== false && projectTask.subtasks_required !== 0 && projectTask.subtasks_required !== '0');
@@ -955,8 +969,7 @@
     save(); return clone(t);
   }
   function repeatTask(id) {
-    var t = find(db.tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    var t = assertActiveDailyTask(find(db.tasks, id));
     var need = Math.max(1, num(t.need, 1));
     t.done_count = Math.min(need, num(t.done_count, 0) + 1);
     t.done = t.done_count >= need ? 1 : 0;
@@ -967,8 +980,8 @@
     save(); return clone(t);
   }
   function toggleSubtask(taskId, subId, done) {
-    var t = find(db.tasks, taskId);
-    if (!t) throw new Error('المهمة غير موجودة');
+    var t = assertActiveDailyTask(find(db.tasks, taskId));
+    if (typeof done !== 'boolean') throw new Error('حالة الخطوة الفرعية غير صالحة');
     var projectTask = t.source === 'project' && t.src_id ? find(db.project_tasks, t.src_id) : null;
     var subs = normalizeSubs(projectTask ? projectTask.subtasks : t.subs, projectTask ? projectTask.subtasks : t.subs);
     var mode = projectTask ? (projectTask.subtasks_mode || 'sequence') : (t.subs_mode || 'sequence');
@@ -1004,11 +1017,15 @@
   }
   function archiveTask(id) {
     var t = find(db.tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    if (!t || t.archived_at) throw new Error('المهمة غير موجودة أو مؤرشفة');
     t.archived_at = now(); save();
   }
   function reorderTasks(ids) {
-    ids.forEach(function (id, i) { var t = find(db.tasks, id); if (t) t.sort = i + 1; });
+    if (!Array.isArray(ids)) throw new Error('قائمة ترتيب المهام غير صالحة');
+    ids.forEach(function (id, i) {
+      var task = find(db.tasks, id);
+      if (task && !task.archived_at) task.sort = i + 1;
+    });
     save();
   }
 
@@ -1322,9 +1339,12 @@
     save(); return clone(t);
   }
   function reorderProjectTasks(projectId, ids) {
+    var project = find(db.projects, projectId);
+    if (!project || project.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    if (!Array.isArray(ids)) throw new Error('قائمة ترتيب مهام المشروع غير صالحة');
     ids.forEach(function (id, i) {
-      var t = find(db.project_tasks, id);
-      if (t && String(t.project_id) === String(projectId)) t.sort = i + 1;
+      var task = find(db.project_tasks, id);
+      if (task && !task.archived_at && String(task.project_id) === String(projectId)) task.sort = i + 1;
     });
     save();
   }
@@ -1345,7 +1365,10 @@
   }
   function toggleProjectTask(id) {
     var t = find(db.project_tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    var owner = t && find(db.projects, t.project_id);
+    if (!t || t.archived_at || !owner || owner.archived_at || owner.active === 0 || owner.active === false) {
+      throw new Error('مهمة المشروع أو المشروع غير موجود أو مؤرشف');
+    }
     var requiredCount = Math.max(1, num(t.times, num(t.repeat_required, 1)));
     var currentCount = Math.min(requiredCount, projectTaskDone(id));
 
@@ -1367,7 +1390,8 @@
   }
   function setProjectComplete(id, done) {
     var p = find(db.projects, id);
-    if (!p) throw new Error('المشروع غير موجود');
+    if (!p || p.archived_at) throw new Error('المشروع غير موجود أو مؤرشف');
+    if (typeof done !== 'boolean') throw new Error('حالة المشروع غير صالحة');
     p.completed_at = done ? (p.completed_at || now()) : null;
     save(); return clone(p);
   }
@@ -1584,7 +1608,7 @@
     var hosts = clone(active(db.barrier_hosts));
     var limit = num(db.settings.barrier_limit, 5);
     hosts.forEach(function (h) {
-      h.tasks = db.barrier_tasks.filter(function (t) { return t.host_id === h.id; })
+      h.tasks = db.barrier_tasks.filter(function (t) { return t.host_id === h.id && !t.archived_at; })
         .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); })
         .map(function (t) { return { id: t.id, category: t.category, title: t.title, reminder: t.reminder, cycle: t.cycle, days: t.days, used_at: t.used_at || null }; });
       h.remaining = h.tasks.filter(function (t) { return !t.used_at; }).length;
@@ -1614,7 +1638,8 @@
   }
   function useBarrierTask(id) {
     var t = find(db.barrier_tasks, id);
-    if (!t) throw new Error('المهمة غير موجودة');
+    var host = t && find(db.barrier_hosts, t.host_id);
+    if (!t || t.archived_at || !host || host.archived_at) throw new Error('مهمة الحاجز غير موجودة أو مؤرشفة');
     t.used_at = now();
     var all = active(db.barrier_tasks);
     if (all.length && all.every(function (x) { return x.used_at; })) {
@@ -1624,7 +1649,10 @@
   }
   function resetBarrierTask(id) {
     var t = find(db.barrier_tasks, id);
-    if (t) { t.used_at = null; save(); }
+    var host = t && find(db.barrier_hosts, t.host_id);
+    if (!t || t.archived_at || !host || host.archived_at) throw new Error('مهمة الحاجز غير موجودة أو مؤرشفة');
+    t.used_at = null;
+    save();
   }
 
   /* ===== المؤقت والجلسات ===== */

@@ -1533,3 +1533,42 @@ test('archived values, goals, desires and library entries cannot be edited twice
   assert.throws(() => store.toggleLibraryComplete(archivedLibrary.id), /المصدر غير موجود أو مؤرشف/);
   assert.throws(() => store.archiveLibrary(archivedLibrary.id), /المصدر غير موجود أو مؤرشف/);
 });
+
+test('archived daily tasks cannot be completed, repeated or edited through subtasks', async () => {
+  const store = await freshStore();
+  const task = store.addTask({
+    title: 'مهمة مؤرشفة ذات خطوة',
+    subs: [{ id: 'sub-archive-1', title: 'خطوة داخلية' }]
+  });
+  assert.ok(store.daily().tasks.some(item => item.id === task.id));
+  const activeTask = store.addTask({ title: 'مهمة نشطة لفحص نوع حالة الإنجاز' });
+  assert.throws(() => store.toggleTask(activeTask.id, 'true'), /حالة المهمة غير صالحة/);
+
+  const originalSort = JSON.parse(store.exportData()).tasks.find(item => item.id === task.id).sort;
+  store.archiveTask(task.id);
+  assert.throws(() => store.archiveTask(task.id), /المهمة غير موجودة أو مؤرشفة/);
+  assert.throws(() => store.toggleTask(task.id, true), /المهمة غير موجودة أو مؤرشفة/);
+  assert.throws(() => store.repeatTask(task.id), /المهمة غير موجودة أو مؤرشفة/);
+  assert.throws(() => store.toggleSubtask(task.id, 'sub-archive-1', true), /المهمة غير موجودة أو مؤرشفة/);
+  store.reorderTasks([task.id]);
+  assert.equal(JSON.parse(store.exportData()).tasks.find(item => item.id === task.id).sort, originalSort);
+});
+
+test('archived project tasks and projects cannot receive completion mutations', async () => {
+  const store = await freshStore();
+  const project = store.addProject({ name: 'مشروع يمنع التعديل المؤرشف' });
+  const projectTask = store.addProjectTask(project.id, {
+    title: 'مهمة مشروع نشطة', subtasks_required: false
+  });
+  const originalSort = JSON.parse(store.exportData()).project_tasks.find(item => item.id === projectTask.id).sort;
+  store.archiveProjectTask(projectTask.id);
+  assert.throws(() => store.toggleProjectTask(projectTask.id), /مهمة المشروع أو المشروع/);
+  store.reorderProjectTasks(project.id, [projectTask.id]);
+  assert.equal(JSON.parse(store.exportData()).project_tasks.find(item => item.id === projectTask.id).sort, originalSort);
+
+  const another = store.addProject({ name: 'مشروع يؤرشف كاملاً' });
+  store.archiveProject(another.id);
+  assert.throws(() => store.setProjectComplete(another.id, true), /المشروع غير موجود أو مؤرشف/);
+  assert.throws(() => store.setProjectComplete(another.id, 'true'), /المشروع غير موجود أو مؤرشف/);
+  assert.throws(() => store.addProjectTask(another.id, { title: 'لا ينبغي إضافتها' }), /المشروع غير موجود أو مؤرشف/);
+});

@@ -101,20 +101,20 @@ test('local HTTP API protects writes and durably restores a committed SQLite sna
 
     const malformed = await fetch(base + '/api/sync', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': '0' },
       body: '{not-json'
     });
     assert.equal(malformed.status, 400);
 
     const invalidSnapshot = await fetch(base + '/api/sync', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': '0' },
       body: JSON.stringify({ app: 'other', data: {} })
     });
     assert.equal(invalidSnapshot.status, 400);
     const malformedCollections = await fetch(base + '/api/sync', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Noor-Sync': '1', 'If-Match': '0' },
       body: JSON.stringify({ app: 'noor', data: { settings: {}, tasks: { invalid: true } } })
     });
     assert.equal(malformedCollections.status, 400);

@@ -379,7 +379,7 @@
     cycles_per_long: { min: 1, max: 100 },
     focus_min: { min: 1, max: 240 },
     session_90_min: { min: 1, max: 1440 },
-    rest_day: { min: 0, max: 6 },
+    rest_day: { min: 0, max: 7 },
     barrier_limit: { min: 1, max: 1000 },
     barrier_cycle: { min: 2, max: 36525 },
     parallel_projects: { min: 0, max: 1 }

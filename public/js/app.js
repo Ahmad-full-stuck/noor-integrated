@@ -1503,7 +1503,7 @@
       '<div class="field"><label>مصادر المادة من المكتبة</label><select class="input" id="su-library" multiple size="4">' +
         S.getLibrary().map(function (l) {
           return '<option value="' + esc(l.id) + '"' + (selected.indexOf(String(l.id)) >= 0 ? ' selected' : '') + '>' + esc(l.title) + ' — ' + esc(l.kind) + '</option>';
-        }).join('') + '</select></div>' +
+        }).join('') + '<option value="7"' + (Number(s.rest_day) === 7 ? ' selected' : '') + '>دون يوم عطلة</option></select></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveStudySubject(' + jsString(projectId) + ',' + (s ? jsString(s.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }

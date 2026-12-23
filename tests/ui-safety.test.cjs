@@ -147,8 +147,8 @@ test('goal planning assets receive fresh cache versions after a behavior change'
   assert.ok(indexSource.includes('css/polish.css?v=6'));
   assert.ok(lockSource.includes('js/store.js?v=25'));
   assert.ok(appSource.includes('js/store.js?v=25'));
-  assert.ok(indexSource.includes('js/lock.js?v=6'));
-  assert.ok(lockSource.includes('js/app.js?v=28'));
+  assert.ok(indexSource.includes('js/lock.js?v=7'));
+  assert.ok(lockSource.includes('js/app.js?v=29'));
 });
 
 test('goal assessment shows goal-specific criteria and defaults to the goal end date', () => {
@@ -255,4 +255,8 @@ assert.match(appSource, /cfg\\.source === 'plan' \\|\\| \\(sim && sim\\.loading\
 test('encrypted cloud synchronization retains ownership of its connection indicator', () => {
   assert.match(appSource, /if \(!global\.NOOR_CLOUD_MODE\)/);
   assert.match(appSource, /if \(!global\.NOOR_CLOUD_MODE && S\.sync && S\.sync\.onChange\)/);
+});
+
+test('settings expose the no-rest-day option for the engine-supported value', () => {
+  assert.match(appSource, /option value="7"[^>]*>دون يوم عطلة/);
 });

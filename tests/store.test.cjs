@@ -1131,7 +1131,7 @@ test('archiving a linked challenge releases its reward condition and restoring i
 test('settings validation rejects impossible values atomically before changing any preference', async () => {
   const store = await freshStore();
   const before = store.getSettings();
-  assert.throws(() => store.setSettings({ focus_min: 40, rest_day: 7 }), /rest_day/);
+  assert.throws(() => store.setSettings({ focus_min: 40, rest_day: 8 }), /rest_day/);
   assert.deepEqual(store.getSettings(), before);
 
   assert.throws(() => store.setSettings({ daily_threshold: 101 }), /daily_threshold/);
@@ -1156,6 +1156,9 @@ test('settings accept valid form strings and normalize their stored types', asyn
   const settings = store.getSettings();
   assert.equal(settings.daily_threshold, 65);
   assert.equal(settings.rest_day, 5);
+  store.setSetting('rest_day', '7');
+  assert.equal(store.getSettings().rest_day, 7);
+  assert.equal(store.daily().is_rest, false);
   assert.equal(settings.barrier_cycle, 4);
   assert.equal(settings.parallel_projects, 1);
   assert.equal(settings.cycle_start, '2027-01-03');

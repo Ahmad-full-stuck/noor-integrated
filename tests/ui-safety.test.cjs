@@ -237,6 +237,9 @@ test('day simulation lab is reachable, isolated, and keeps a readable mobile lay
   assert.match(appSource, /محاكاة خطتك تبدأ من حالة اليوم/);
   assert.match(appSource, /cfg\.source === 'plan' \? 'disabled '/);
   assert.match(appSource, /source: 'noor-simulation-parent'/);
+  assert.match(appSource, /state\.simulationRunId !== runId/);
+  assert.match(appSource, /state\.simulationRunId\+\+/);
+  assert.match(appSource, /sim && sim\.loading \? 'disabled' : ''/);
   assert.match(runtimeSource, /global\.NOOR_CLOUD_MODE = true/);
   assert.match(runtimeSource, /store\.restore\(request\.snapshot\)/);
   assert.match(runtimeSource, /idempotent/);

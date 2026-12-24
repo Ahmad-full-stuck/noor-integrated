@@ -2071,3 +2071,35 @@ test('merge import preserves existing records and safely skips duplicates', asyn
   assert.equal(store.getValues().filter(value => value.name === 'الرياضة').length, 1);
   assert.equal(store.getGoals().filter(goal => goal.title === 'ملاكمة' && goal.value_id === existingValue.id).length, 1);
 });
+
+
+test('the complete real starter catalog imports all 9 values and 98 undated goals idempotently', async () => {
+  const catalog = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'data', 'ahmad-goals.json'),
+    'utf8'
+  ));
+  const store = await freshStore();
+  store.addTask({ title: 'يجب ألا يتغير أي نشاط موجود' });
+
+  const first = store.importData(catalog);
+  assert.equal(first.values_added, 9);
+  assert.equal(first.goals_added, 98);
+  assert.equal(first.values_skipped, 0);
+  assert.equal(first.goals_skipped, 0);
+  assert.equal(store.getValues().length, 9);
+
+  const importedGoals = store.getGoals();
+  assert.equal(importedGoals.length, 98);
+  assert.ok(importedGoals.every(goal => goal.schedule_mode === 'undated'));
+  assert.ok(importedGoals.every(goal => goal.start_date === '' && goal.end_date === ''));
+  assert.ok(importedGoals.every(goal => goal.duration_days === null));
+
+  const idsBeforeSecondImport = importedGoals.map(goal => goal.id);
+  const second = store.importData(catalog);
+  assert.equal(second.values_added, 0);
+  assert.equal(second.goals_added, 0);
+  assert.equal(second.values_skipped, 9);
+  assert.equal(second.goals_skipped, 98);
+  assert.deepEqual(store.getGoals().map(goal => goal.id), idsBeforeSecondImport);
+  assert.ok(store.daily().tasks.some(task => task.title === 'يجب ألا يتغير أي نشاط موجود'));
+});

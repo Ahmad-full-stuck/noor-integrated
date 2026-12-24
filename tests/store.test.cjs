@@ -2100,6 +2100,6 @@ test('the complete real starter catalog imports all 9 values and 98 undated goal
   assert.equal(second.goals_added, 0);
   assert.equal(second.values_skipped, 9);
   assert.equal(second.goals_skipped, 98);
-  assert.deepEqual(store.getGoals().map(goal => goal.id), idsBeforeSecondImport);
+  assert.equal(JSON.stringify(store.getGoals().map(goal => goal.id)), JSON.stringify(idsBeforeSecondImport));
   assert.ok(store.daily().tasks.some(task => task.title === 'يجب ألا يتغير أي نشاط موجود'));
 });

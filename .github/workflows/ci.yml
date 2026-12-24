@@ -17,6 +17,79 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Verify and package the exact Cloudflare Pages deployment
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          expected = {
+              "css/auth.css": "10692d5ee554e71cd58210261cc5b30b",
+              "css/polish.css": "2f0c07a2de64da287d08f75a321dd79e",
+              "css/simulation.css": "015b2da4296a7e0a418409f269d77e0a",
+              "css/style.css": "19703c8a3bc2852a86d9f005a858cac6",
+              "fonts/amiri-400-latin.woff2": "034ef8ba89c4746a0742971fdd8f9a2a",
+              "fonts/amiri-400.woff2": "b640f7cc591829e5c15f75cbce147288",
+              "fonts/amiri-700-latin.woff2": "3c577e3e44483c7aa38a883944ff6793",
+              "fonts/amiri-700.woff2": "bb99562a6788232db3c2b10595a81b9c",
+              "fonts/tajawal-300-latin.woff2": "aa4852cf009cd00f29f2f1f4f2b5fc3e",
+              "fonts/tajawal-300.woff2": "540fbf22c3df9214d06adfbd6ad2943a",
+              "fonts/tajawal-400-latin.woff2": "f18eb7346bae415c6367ed0907125227",
+              "fonts/tajawal-400.woff2": "d595af28c13f0b004eb0a9694d397e61",
+              "fonts/tajawal-500-latin.woff2": "7256be46335261573e1ab1dc7f6539f0",
+              "fonts/tajawal-500.woff2": "899cfbe65444a0ff90b804c565720260",
+              "fonts/tajawal-700-latin.woff2": "e9c38c1110be8eac901fbe1fa4dff374",
+              "fonts/tajawal-700.woff2": "10367de774c951da6562045f10109cb5",
+              "fonts/thmanyah-sans-300.woff2": "b3f215c6386a58ec192ad4107b72c3b2",
+              "fonts/thmanyah-sans-400.woff2": "7089f03a7ccd8cf9f766e9548743159f",
+              "fonts/thmanyah-sans-500.woff2": "1391e0f4b3adba2626b76a38e23d5cc9",
+              "fonts/thmanyah-sans-700.woff2": "b6d5de40be17706dc35c83d9e954413c",
+              "fonts/thmanyah-sans-900.woff2": "fc840e8c42b3974e567d533e9ba74cb7",
+              "fonts/thmanyah-serif-400.woff2": "c8f23e36d51a3adae5cc57a61c550085",
+              "fonts/thmanyah-serif-700.woff2": "648327b59366881ceddbbcac2562cb1f",
+              "index.html": "a47d7540fa1e4a07bcef61ab1a50ad55",
+              "js/app.js": "5f13ec5009f0f9d5310cc712ee1ad53e",
+              "js/cloud-sync.js": "643fdda6185096a29a21fb118d01a145",
+              "js/lock.js": "1c72300d906371b9ad3f356a15a927d0",
+              "js/security.js": "b1e5e4489efee1c55955ea0d77aea305",
+              "js/simulation-runtime.js": "65abcbe3298b728435eff4a1577c7d24",
+              "js/store.js": "2a79d27bf3016e3e9b8a3f5b32a7106a",
+          }
+          root = Path("public")
+          failures = []
+          for rel, expected_md5 in expected.items():
+              path = root / rel
+              if not path.is_file():
+                  failures.append(f"MISSING {rel}")
+                  continue
+              actual = hashlib.md5(path.read_bytes()).hexdigest()
+              if actual != expected_md5:
+                  failures.append(f"HASH MISMATCH {rel}: {actual} != {expected_md5}")
+          if failures:
+              print("\\n".join(failures))
+              raise SystemExit(1)
+          print(f"Verified {len(expected)} files against the Cloudflare deployment manifest.")
+          PY
+          cat > DEPLOYMENT-INFO.txt <<'EOF'
+          Noor | Exact Cloudflare Pages deployment snapshot
+          Project: noor-focus-system
+          Deployment ID: 03e3d8b5-7934-4295-8e79-088bc5e452ee
+          Deployment URL: https://03e3d8b5.noor-focus-system.pages.dev/
+          Deployment created: 2026-12-23T19:24:05.905244Z
+          Source commit: fbdd45f29ff32c5f7863df4ee884cac1d87756c2
+          This archive contains the 30 published static assets verified against Cloudflare's deployment MD5 manifest.
+          EOF
+          (cd public && zip -qr ../noor-focus-system-deployment-03e3d8b5.zip .)
+          zip -q noor-focus-system-deployment-03e3d8b5.zip DEPLOYMENT-INFO.txt
+
+      - name: Upload exact deployed site archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: noor-focus-system-deployment-03e3d8b5
+          path: noor-focus-system-deployment-03e3d8b5.zip
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

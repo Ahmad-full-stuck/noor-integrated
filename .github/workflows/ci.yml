@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: work/export-pages-03e3d8b5
 
       - name: Verify and package the exact Cloudflare Pages deployment
         run: |

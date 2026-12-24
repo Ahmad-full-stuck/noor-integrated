@@ -119,6 +119,13 @@ async function waitForServer(url, child, readOutput) {
 
     assert.deepEqual(pageErrors, [], 'browser console/page errors must be empty');
 
+    // Do not let the layout-test tab race the isolated import tab for the same server revision.
+    await page.waitForFunction(() => {
+      const status = window.NoorStore && window.NoorStore.sync && window.NoorStore.sync.status();
+      return status && status.ok === true && !status.pushing && !status.pending && !status.conflict;
+    }, null, { timeout: 10000 });
+    await context.close();
+
     // Verify the user's exact merge-import path in a separate, disposable browser profile.
     const importContext = await browser.newContext({ reducedMotion: 'reduce' });
     const importPage = await importContext.newPage();
@@ -133,6 +140,10 @@ async function waitForServer(url, child, readOutput) {
       null,
       { timeout: 10000 }
     );
+    await importPage.waitForFunction(() => {
+      const status = window.NoorStore && window.NoorStore.sync && window.NoorStore.sync.status();
+      return status && status.ok === true && !status.pushing && !status.pending && !status.conflict;
+    }, null, { timeout: 10000 });
 
     await importPage.evaluate(() => {
       const store = window.NoorStore;
@@ -214,8 +225,6 @@ async function waitForServer(url, child, readOutput) {
     assert.deepEqual(afterCancel, { values: 9, goals: 98 }, 'canceling full-backup replacement must preserve the vault');
     assert.deepEqual(importErrors, [], 'import flow must not raise browser errors');
     await importContext.close();
-
-    await context.close();
     console.log('Browser smoke passed: ' + pages.length + ' sections × ' + viewports.length + ' viewport sizes, plus safe merge-import and full-backup confirmation.');
   } finally {
     if (browser) await browser.close();

@@ -12,8 +12,6 @@
     fabOpen: false, captureOpen: false, journalFilter: '', journalSpace: '', experienceFilter: '', libSearch: '',
   };
 
-  var starterImporting = false;
-
   var PAGE = {
     today:    { title: 'اليوم', desc: 'مهامك اليومية، العادات، وما يجب تنفيذه الآن' },
     vision:   { title: 'الرؤية', desc: 'القيم والأهداف: ما تريد أن تكون عليه، ولماذا، وكيف تقيسه' },
@@ -444,31 +442,11 @@
   }
 
   /* ================= الرؤية ================= */
-  function importStarterGoals() {
-    if (starterImporting) return;
-    starterImporting = true;
-    fetch('/data/ahmad-goals.json', { cache: 'no-store', credentials: 'same-origin' })
-      .then(function (response) {
-        if (!response.ok) throw new Error('تعذر تحميل قائمة القيم والأهداف');
-        return response.json();
-      })
-      .then(function (catalog) {
-        var result = S.mergeData(catalog);
-        if (state.page === 'vision') renderVision();
-        updateTop();
-        toast('أضيفت ' + result.values_added + ' قيم و' + result.goals_added + ' أهداف' +
-          (result.values_skipped || result.goals_skipped ? '، وتم تجاوز الموجود مسبقاً' : ''));
-      })
-      .catch(function (error) { toast(error.message || 'تعذر إضافة القائمة', 'bad'); })
-      .then(function () { starterImporting = false; });
-  }
-
   function renderVision() {
     var values = S.getValues(), goals = S.getGoals();
     var html = '<div class="page-head"><div><h2 class="page-title">القيم والأهداف</h2>' +
       '<p class="page-sub">القيم هي ما تريد أن تتصف به؛ الأهداف هي الطريق إليها.</p></div>' +
-      '<div><button class="btn btn-ghost" onclick="NoorApp.importStarterGoals()">إضافة قائمتي</button> ' +
-      '<button class="btn btn-ghost" onclick="NoorApp.openValue()">+ قيمة</button> ' +
+      '<div><button class="btn btn-ghost" onclick="NoorApp.openValue()">+ قيمة</button> ' +
       '<button class="btn" onclick="NoorApp.openGoal()">+ هدف</button></div></div>';
 
     html += '<div class="card"><div class="card-head"><span class="card-title">القيم</span><span class="count">' + values.length + '</span></div><div class="card-body">';
@@ -487,7 +465,7 @@
         '<div class="muted">' + (g.value_name ? 'قيمة: ' + esc(g.value_name) + ' — ' : '') +
         (g.why ? 'لماذا: ' + esc(g.why) + ' — ' : '') +
         (g.measure ? 'معايير: ' + nl2br(g.measure) + ' — ' : '') +
-        (g.schedule_mode === 'undated' ? 'دون توزيع زمني' : 'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي')) +
+        'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي') +
         (g.last_score == null ? '' : ' · آخر تقييم: ' + esc(g.last_score) + '%') + '</div></div>' +
         '<span class="chip chip-proj">' + esc(g.projects || 0) + ' مشروع</span>' +
         '<div class="mini-actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(g.id) + ')">تقييم</button>' +
@@ -542,7 +520,6 @@
     bindGoalDnD();
   }
   function goalTimeline(goals) {
-    goals = goals.filter(function (goal) { return goal.schedule_mode !== 'undated' && !!goal.start_date && !!goal.end_date; });
     if (!goals.length) {
       return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><div class="empty-box"><strong>ابدأ بتوزيع أهدافك</strong><p>يمكنك تحديد مدة يوزعها نور تلقائياً، أو اختيار فترة زمنية بنفسك.</p></div></div></div>';
     }
@@ -826,12 +803,11 @@
     var hint = $('#g-schedule-hint');
     if (!mode || !durationFields || !rangeFields) return;
     var automatic = mode.value === 'duration';
-    var manual = mode.value === 'range';
     durationFields.hidden = !automatic;
-    rangeFields.hidden = !manual;
+    rangeFields.hidden = automatic;
     if (hint) hint.textContent = automatic
       ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة، وفق ترتيبها، ومن بداية خطة نور.'
-      : (manual ? 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ نور على هذه الفترة كما اخترتها.' : 'يبقى الهدف بلا تاريخ أو مدة، ولا يدخل في التوزيع الزمني.');
+      : 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ نور على هذه الفترة كما اخترتها.';
     var preview = $('#g-auto-start-preview');
     if (preview) preview.textContent = goalAutoStartPreview(excludeId);
   }
@@ -851,7 +827,6 @@
       '<div class="field"><label for="g-schedule-mode">طريقة توزيع الهدف</label><select class="input" id="g-schedule-mode">' +
         '<option value="duration"' + (scheduleMode === 'duration' ? ' selected' : '') + '>تحديد مدة — يوزعها نور تلقائياً</option>' +
         '<option value="range"' + (scheduleMode === 'range' ? ' selected' : '') + '>تحديد المدى الزمني بنفسي</option>' +
-        '<option value="undated"' + (scheduleMode === 'undated' ? ' selected' : '') + '>دون توزيع زمني</option>' +
       '</select><p class="muted" id="g-schedule-hint"></p></div>' +
       '<div id="g-duration-fields"><div class="field"><label for="g-duration">مدة الهدف بالأيام</label><input class="input" type="number" min="1" max="36525" step="1" id="g-duration" value="' + esc(duration) + '"></div>' +
         '<div class="field-static goal-auto-preview">موعد البداية التلقائي المتوقع: <strong id="g-auto-start-preview"></strong></div></div>' +
@@ -877,7 +852,7 @@
       var duration = Number($('#g-duration').value);
       if (!Number.isInteger(duration) || duration < 1 || duration > 36525) return toast('اجعل مدة الهدف بين يوم واحد و100 سنة', 'bad');
       b.duration_days = duration;
-    } else if (scheduleMode === 'range') {
+    } else {
       var start = $('#g-start').value, end = $('#g-end').value;
       if (!start || !end || end < start) return toast('تحقق من تاريخ البداية والنهاية', 'bad');
       b.start_date = start;
@@ -2595,12 +2570,10 @@
         '<div class="field"><label>حد مهام كسر الحدود</label><input class="input" type="number" id="s-barrier" value="' + esc(s.barrier_limit) + '"></div>' +
       '</div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveSettings()">حفظ</button>' +
-      '<button class="btn btn-ghost" onclick="NoorApp.importData()">استيراد ملف</button>' +
-      '<button class="btn btn-ghost" onclick="NoorApp.mergeData()">دمج دون استبدال</button>' +
+      '<button class="btn btn-ghost" onclick="NoorApp.importData()">استيراد</button>' +
       '<button class="btn btn-danger" onclick="NoorApp.resetAll()">🗑 إعادة ضبط</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إغلاق</button></div>' +
-      '<input type="file" id="s-file" accept="application/json" class="hidden">' +
-      '<input type="file" id="s-merge-file" accept="application/json,.json" class="hidden">');
+      '<input type="file" id="s-file" accept="application/json" class="hidden">');
   }
   function saveSettings() {
     tryFn(function () {
@@ -2629,63 +2602,14 @@
   }
   function importData() {
     var f = $('#s-file');
-    if (!f) return toast('تعذر فتح أداة الاستيراد', 'bad');
-    f.value = '';
     f.onchange = function () {
-      var file = f.files && f.files[0];
+      var file = f.files[0];
       if (!file) return;
       var r = new FileReader();
-      r.onload = function () {
-        var parsed;
-        try { parsed = JSON.parse(r.result); }
-        catch (_) { return toast('تعذرت قراءة الملف: صيغة JSON غير صالحة.', 'bad'); }
-        tryFn(function () {
-          if (parsed && parsed.format === 'noor-merge-v1') {
-            var merged = S.importData(parsed);
-            closeModal();
-            go(state.page);
-            toast('تم الدمج دون استبدال: ' + merged.values_added + ' قيم و' + merged.goals_added + ' أهداف جديدة' +
-              (merged.values_skipped || merged.goals_skipped ? ' — تم تجاوز العناصر الموجودة مسبقاً' : ''));
-            return;
-          }
-          confirmBox('استيراد نسخة احتياطية كاملة؟',
-            'هذا النوع من الملفات يستبدل بيانات الخزنة الحالية بالكامل. لن يتغير شيء قبل التأكيد. إذا كان الملف يحتوي قائمة قيم وأهداف فسيتم دمجها تلقائياً دون استبدال.',
-            function () {
-              tryFn(function () {
-                S.importData(parsed);
-                closeModal();
-                go(state.page);
-                toast('تم استيراد النسخة الاحتياطية');
-              });
-            });
-        });
-      };
-      r.onerror = function () { toast('تعذر قراءة الملف من الجهاز', 'bad'); };
-      r.readAsText(file, 'utf-8');
+      r.onload = function () { tryFn(function () { S.importData(r.result); closeModal(); go(state.page); toast('تم الاستيراد'); }); };
+      r.readAsText(file);
     };
     f.click();
-  }
-  function mergeData() {
-    var fileInput = $('#s-merge-file');
-    if (!fileInput) return toast('تعذر فتح أداة الدمج', 'bad');
-    fileInput.value = '';
-    fileInput.onchange = function () {
-      var file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        tryFn(function () {
-          var result = S.mergeData(reader.result);
-          closeModal();
-          go(state.page);
-          toast('تم الدمج: ' + result.values_added + ' قيم و' + result.goals_added + ' أهداف جديدة' +
-            (result.values_skipped || result.goals_skipped ? ' — تم تجاوز العناصر الموجودة مسبقاً' : ''));
-        });
-      };
-      reader.onerror = function () { toast('تعذر قراءة ملف الدمج', 'bad'); };
-      reader.readAsText(file, 'utf-8');
-    };
-    fileInput.click();
   }
   function resetAll() {
     confirmBox('إعادة ضبط', 'سيُحذف كل البيانات الحالية نهائيًا. تأكد من التصدير أولًا.', function () {
@@ -2801,8 +2725,8 @@
     toggleFab: toggleFab, toggleCapture: toggleCapture, saveCapture: saveCapture, saveCaptureAsTask: saveCaptureAsTask,
     openTask: openTask, saveTask: saveTask, toggleTask: toggleTask, repeatTask: repeatTask,
     toggleSubtask: toggleSubtask, toggleHabit: toggleHabit, archiveTask: archiveTask,
-    openValue: openValue, saveValue: saveValue, archiveValue: archiveValue, importStarterGoals: importStarterGoals,
-    openGoal: openGoal, saveGoal: saveGoal, archiveGoal: archiveGoal, mergeData: mergeData,
+    openValue: openValue, saveValue: saveValue, archiveValue: archiveValue,
+    openGoal: openGoal, saveGoal: saveGoal, archiveGoal: archiveGoal,
     openGoalEval: openGoalEval, saveGoalEval: saveGoalEval,
     openHabit: openHabit, saveHabit: saveHabit, archiveHabit: archiveHabit,
     openBarrierHost: openBarrierHost, saveBarrierHost: saveBarrierHost,
